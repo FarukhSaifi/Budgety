@@ -18,16 +18,14 @@ function normalizeDescription(description: string | undefined | null): string {
   return description.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
-/** Normalize to YYYY-MM-DD so ISO datetimes match date-only staging rows. */
-function normalizeDateKey(date: string | undefined | null): string {
+/**
+ * Exact timestamp key for hard-duplicate checks.
+ * Same calendar day with different times must NOT match — only identical
+ * timestamp strings (after trim) count as the same moment.
+ */
+function exactTimestampKey(date: string | undefined | null): string {
   if (!date) return "";
-  const raw = String(date).trim();
-  if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0, 10);
-  const parsed = new Date(raw);
-  if (!Number.isNaN(parsed.getTime())) {
-    return parsed.toISOString().slice(0, 10);
-  }
-  return raw;
+  return String(date).trim();
 }
 
 function getDescription(tx: DuplicateCheckable): string {
@@ -38,15 +36,15 @@ function amountsEqual(amount1: number, amount2: number, tolerance = AMOUNT_TOLER
   return Math.abs(amount1 - amount2) < tolerance;
 }
 
-/** Money identity: date + type + normalized merchant + amount (±0.01). */
+/** Money identity: exact timestamp + type + normalized merchant + amount (±0.01). */
 export function moneyIdentityKey(tx: DuplicateCheckable): string {
-  return `${normalizeDateKey(tx.date)}|${tx.type}|${getDescription(tx)}|${Number(tx.amount).toFixed(2)}`;
+  return `${exactTimestampKey(tx.date)}|${tx.type}|${getDescription(tx)}|${Number(tx.amount).toFixed(2)}`;
 }
 
 /**
  * Gmail provenance identity when message id is known.
- * - Alerts (no attachment): messageId + date/type/amount (merchant wording may drift on re-parse).
- * - Statements (attachment id): include money identity so same-day same-amount siblings stay distinct.
+ * - Alerts (no attachment): messageId + exact timestamp/type/amount (merchant wording may drift on re-parse).
+ * - Statements (attachment id): include money identity so same-timestamp same-amount siblings stay distinct.
  */
 export function sourceIdentityKey(tx: DuplicateCheckable): string | null {
   const messageId = tx.sourceMessageId?.trim();
@@ -55,16 +53,16 @@ export function sourceIdentityKey(tx: DuplicateCheckable): string | null {
   if (attachment) {
     return `msg:${messageId}|att:${attachment}|${moneyIdentityKey(tx)}`;
   }
-  return `msg:${messageId}|${normalizeDateKey(tx.date)}|${tx.type}|${Number(tx.amount).toFixed(2)}`;
+  return `msg:${messageId}|${exactTimestampKey(tx.date)}|${tx.type}|${Number(tx.amount).toFixed(2)}`;
 }
 
-/** True when date, type, amount (±0.01), and normalized description/title match. */
+/** True when timestamp (exact), type, amount (±0.01), and normalized description/title match. */
 export function isDuplicateTransaction(
   transaction1: DuplicateCheckable | null | undefined,
   transaction2: DuplicateCheckable | null | undefined,
 ): boolean {
   if (!transaction1 || !transaction2) return false;
-  if (normalizeDateKey(transaction1.date) !== normalizeDateKey(transaction2.date)) {
+  if (exactTimestampKey(transaction1.date) !== exactTimestampKey(transaction2.date)) {
     return false;
   }
   if (transaction1.type !== transaction2.type) return false;

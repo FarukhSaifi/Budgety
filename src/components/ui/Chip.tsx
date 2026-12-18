@@ -2,6 +2,8 @@
 
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 
+import { ICON_SYSTEM } from "@constants";
+
 import { cn } from "@utils/cn";
 
 export type ChipTone = "neutral" | "brand" | "income" | "expense" | "warning" | "success" | "info";
@@ -56,11 +58,14 @@ export function Chip({
   ...rest
 }: ChipProps) {
   const classes = cn(
-    "inline-flex max-w-full items-center rounded-full font-medium transition-colors duration-fast ease-standard",
+    "inline-flex max-w-full items-center rounded-full font-medium",
+    ICON_SYSTEM.TRANSITION_CLASS,
+    onClick || as === "button" ? ICON_SYSTEM.PRESS_CLASS : null,
+    "hover:brightness-[0.98] dark:hover:brightness-110",
     "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-main/40",
     selected ? SELECTED_CLASSES[tone] : TONE_CLASSES[tone],
     SIZE_CLASSES[size],
-    disabled && "cursor-not-allowed opacity-60",
+    disabled && "cursor-not-allowed opacity-60 disabled:active:scale-100",
     className,
   );
 

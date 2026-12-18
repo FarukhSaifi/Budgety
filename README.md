@@ -1,232 +1,161 @@
 # Budgety 💰
 
-A comprehensive personal budget management application built with React. Track your income, expenses, budgets, bills, and savings goals all in one place.
+Personal budget management on the web: income and expenses, budgets, bills, goals, bank-statement import, and optional Gmail statement sync—all scoped to your Firebase account.
 
-**Live Demo:** [[https://FarukhSaifi.github.io/Budgety](https://FarukhSaifi.github.io/Budgety)](https://budgety-woad.vercel.app/)
+**Live demo:** [budgety-woad.vercel.app](https://budgety-woad.vercel.app/)
 
-## ✨ Features
+## Features
 
-### 📊 Dashboard
+### Dashboard & analytics
 
-- **Financial Overview**: Real-time summary of income, expenses, and net savings
-- **Category Breakdown**: Visual charts showing spending by category
-- **Monthly Trends**: Track your financial trends over time
-- **Recent Transactions**: Quick access to your latest transactions
+- Financial overview, category breakdown, and trends (Recharts)
+- View period and filters driven by shared DS layouts
 
-### 💳 Transactions Management
+### Transactions
 
-- **Add Transactions**: Record income and expenses with detailed information
-- **Multiple Payment Modes**: Support for Cash, Card, UPI, Net Banking, and more
-- **Categorization**: Organize transactions by income/expense categories
-- **List & Calendar Views**: Switch between list and calendar views
-- **Search & Filter**: Find transactions quickly with search and category filters
-- **Edit & Delete**: Update or remove transactions as needed
+- Income/expense entry with categories and payment modes
+- List and calendar views, search and filters
+- CSV/Excel and PDF bank-statement import with AI-assisted parsing and category suggestions
+- Optional **Gmail sync** for statement attachments (OAuth; see `.env.example`)
 
-### 📥 Bank Statement Import
+### Budgets, bills & goals
 
-- **CSV/Excel Support**: Import transactions from bank statements
-- **Automatic Parsing**: Smart detection of transaction details
-- **Category Detection**: Automatic categorization based on transaction descriptions
-- **Duplicate Detection**: Prevents importing duplicate transactions
-- **Bulk Operations**: Manage imported transactions efficiently
+- Category budgets with progress and warnings
+- Bills and recurring transactions with due-date awareness
+- Savings goals with progress tracking
 
-### 💵 Budget Management
+### More
 
-- **Category Budgets**: Set spending limits for different categories
-- **Budget Tracking**: Monitor spending against budget limits
-- **Visual Indicators**: Color-coded warnings for over-budget categories
-- **Monthly & Yearly Views**: Track budgets across different time periods
+- **Analytics / reports** — spending patterns, budget vs actual
+- **Debt, split expenses, rules** — secondary routes from profile / navigation
+- **Admin** — user management when configured with Firebase Admin credentials
 
-### 📅 Bills & Recurring Transactions
+## Tech stack
 
-- **Bill Reminders**: Never miss a payment with bill reminders
-- **Recurring Transactions**: Automatically track recurring income/expenses
-- **Payment Calendar**: Visual calendar view of upcoming payments
-- **Due Date Tracking**: Get notified about upcoming and overdue bills
-- **Multiple Recurrence Types**: Daily, weekly, monthly, and yearly
+| Area | Choice |
+|------|--------|
+| Framework | **Next.js 16** (App Router, Turbopack dev) |
+| UI runtime | **React 19** |
+| Styling | **Tailwind CSS 4** + **MUI 9** (`@mui/material`, MUI X Date Pickers) — tokens in `src/app/globals.css`, MUI theme synced to CSS variables |
+| Design system | Primitives in [`src/components/ui/`](src/components/ui/) (`@ui`); compose screens with `PageShell`, `Section`, `Stack`, `SurfaceCard`, `DsGrid`, `Text`, etc. |
+| App shell | [`src/components/shell/`](src/components/shell/) — `AppShell`, `Sidebar` (desktop), `TopBar`, `BottomNav` + FAB (mobile) |
+| State | **Redux Toolkit** (`src/store/`) for domain data; React context where appropriate |
+| Backend | **Firebase Authentication** + **Cloud Firestore** (Spark-friendly; see [docs/DATA_ARCHITECTURE.md](docs/DATA_ARCHITECTURE.md)) |
+| API routes | Next.js `/api/*` — statement parse, Gmail OAuth/sync, category AI, admin |
+| Charts / dates | Recharts, Day.js, `BudgetyDatePicker` (MUI X) |
+| Quality | TypeScript, ESLint, Vitest, Playwright |
 
-### 📈 Reports & Analysis
+Planning and redesign status: [docs/plans/budgety-design-system-redesign.md](docs/plans/budgety-design-system-redesign.md).
 
-- **Comprehensive Reports**: Detailed financial analysis and insights
-- **Spending Trends**: Analyze your spending patterns over time
-- **Category Analysis**: Deep dive into spending by category
-- **Budget vs Actual**: Compare planned budgets with actual spending
-- **Expense Forecast**: Predict future expenses based on historical data
-
-### 🎯 Savings Goals
-
-- **Goal Tracking**: Set and track multiple savings goals
-- **Progress Visualization**: Visual progress indicators for each goal
-- **Target Management**: Set target amounts and track current progress
-- **Goal Achievement**: Celebrate when you reach your goals!
-
-## 🛠️ Tech Stack
-
-- **Frontend Framework**: React 19.2.0
-- **Build Tool**: Vite 6.3.4
-- **UI Library**: Material-UI (MUI) 7.3.5
-- **Styling**: Tailwind CSS 3.4.0
-- **Charts**: Recharts 3.5.0
-- **Date Handling**: Day.js 1.11.19
-- **File Processing**: XLSX 0.18.5
-- **Notifications**: React Toastify 11.0.5
-- **State Management**: React Context API
-- **Code Quality**: ESLint 9.39.1
-
-## 🚀 Getting Started
+## Getting started
 
 ### Prerequisites
 
-- Node.js (v16 or higher)
-- npm or yarn
+- **Node.js** `^22.12.0` or `24` / `26` (see `package.json` `engines`)
+- npm
 
-### Installation
+### Install and run
 
-1. **Clone the repository**
+```bash
+git clone https://github.com/farukh1x95/Budgety.git
+cd Budgety
+npm install
+cp .env.example .env.local   # then fill Firebase (and optional API) keys — see below
+npm run dev
+```
 
-   ```bash
-   git clone https://github.com/farukh1x95/Budgety.git
-   cd Budgety
-   ```
+Open [http://localhost:3000](http://localhost:3000).
 
-2. **Install dependencies**
-
-   ```bash
-   npm install
-   ```
-
-3. **Start the development server**
-
-   ```bash
-   npm start
-   # or
-   npm run dev
-   ```
-
-4. **Open your browser** Navigate to [http://localhost:3000](http://localhost:3000)
-
-### Build for Production
+### Production build
 
 ```bash
 npm run build
+npm start
 ```
 
-The production build will be created in the `dist` directory.
-
-### Preview Production Build
+### Firebase Auth emulator (optional)
 
 ```bash
-npm run preview
+npm run emulators
 ```
 
-## 📁 Project Structure
+Set `NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099` in `.env.local` while the emulator runs (see `.env.example`).
+
+## Scripts
+
+| Script | Purpose |
+|--------|---------|
+| `npm run dev` | Dev server with Turbopack |
+| `npm run build` / `npm start` | Production build and server |
+| `npm run lint` / `npm run lint:fix` | ESLint on `src` |
+| `npm run typecheck` | TypeScript check |
+| `npm test` / `npm run test:watch` | Vitest unit tests |
+| `npm run test:e2e` | Playwright E2E |
+| `npm run test:e2e:chrome` | E2E using system Chrome channel |
+| `npm run emulators` | Firebase Auth emulator only |
+
+## Project structure
 
 ```
 Budgety/
-├── public/                 # Static assets
 ├── src/
-│   ├── components/        # React components
-│   │   ├── features/      # Feature-specific components
-│   │   │   ├── bills/     # Bill management components
-│   │   │   ├── budgets/   # Budget management components
-│   │   │   ├── dashboard/ # Dashboard components
-│   │   │   ├── goals/     # Savings goals components
-│   │   │   ├── reports/   # Reports & analysis components
-│   │   │   └── transactions/ # Transaction components
-│   │   ├── layout/        # Layout components (Header, Sidebar, etc.)
-│   │   └── ui/            # Reusable UI components
-│   ├── constants/         # Application constants
-│   ├── context/           # React Context providers
-│   ├── hooks/             # Custom React hooks
-│   ├── styles/            # Styling files
-│   ├── theme/             # Theme configuration
-│   ├── types/             # Type definitions
-│   ├── utils/             # Utility functions
-│   ├── App.jsx            # Main App component
-│   └── index.jsx          # Application entry point
-├── vite.config.js         # Vite configuration
-├── tailwind.config.js     # Tailwind CSS configuration
-└── package.json           # Project dependencies
+│   ├── app/                    # Next.js App Router (routes, layouts, API routes)
+│   ├── components/
+│   │   ├── ui/                 # Design-system primitives (@ui)
+│   │   ├── shell/              # AppShell, Sidebar, TopBar, BottomNav
+│   │   ├── screens/            # Screen-level compositions
+│   │   ├── features/           # Domain UI (transactions, Gmail, import, …)
+│   │   └── common/             # Shared helpers (@common)
+│   ├── store/                  # Redux Toolkit slices
+│   ├── hooks/                  # Custom hooks (formatters, breakpoints, …)
+│   ├── constants/              # Centralized constants (@constants)
+│   ├── lib/                    # Firebase, theme, clients
+│   └── utils/
+├── docs/                       # Architecture, auth, env, design plans
+├── firestore.rules             # Firestore security rules
+├── .env.example                # Env template (no secrets)
+└── package.json
 ```
 
-## 🎨 Key Features & Design Patterns
+### Path aliases
 
-- **Path Aliases**: Clean imports using `@components`, `@utils`, `@constants`, etc.
-- **Code Splitting**: Lazy loading for optimal performance
-- **Context API**: Centralized state management with BudgetContext and TabContext
-- **Custom Hooks**: Reusable hooks for currency formatting, date formatting, and budget calculations
-- **Component Reusability**: Modular, reusable UI components
-- **Responsive Design**: Mobile-first approach with Tailwind CSS
-- **Error Handling**: Proper error boundaries and user-friendly error messages
-- **Constants Management**: All static values centralized in constants file
+`@/`, `@components`, `@ui`, `@common`, `@hooks`, `@constants`, `@utils`, `@store`, `@context` — see `tsconfig.json`.
 
-## 📝 Available Scripts
+## Design system (MUI + Tailwind)
 
-- `npm start` / `npm run dev` - Start development server
-- `npm run build` - Build for production
-- `npm run preview` - Preview production build
-- `npm run lint` - Run ESLint
-- `npm run lint:fix` - Fix ESLint errors automatically
-- `npm run lint:strict` - Run ESLint with zero warnings tolerance
-- `npm run deploy` - Deploy to GitHub Pages
+- **Tokens:** CSS variables in `src/app/globals.css` (Luminous Precision light / Obsidian Flux dark); Geist sans; class-based `html.dark` via `ThemeProvider`.
+- **Primitives:** Import from `@ui` — buttons, fields, tables (`DataTable`), dialogs, toasts, layout (`PageShell`, `Section`, `Stack`), responsive gates (`MobileOnly` / `DesktopOnly`).
+- **Guidelines:** Prefer DS composition over one-off page chrome; semantic colors for income/expense only. Stitch-aligned shell patterns are documented in `.cursor/rules/design-system.mdc` and the redesign plan above.
 
-## 🔧 Configuration
+## Configuration
 
-### Path Aliases
+Copy [`.env.example`](.env.example) to `.env.local`. Required for a working app:
 
-The project uses path aliases for cleaner imports:
+- All `NEXT_PUBLIC_FIREBASE_*` client keys — [docs/AUTH_SETUP.md](docs/AUTH_SETUP.md)
+- Server-only keys as needed: statement AI (`GOOGLE_GENERATIVE_AI_API_KEY` / optional OpenAI), Gmail OAuth, Firebase Admin for `/api/admin/*` — details in `.env.example` and [docs/VERCEL_ENV.md](docs/VERCEL_ENV.md)
 
-- `@components` → `src/components`
-- `@utils` → `src/utils`
-- `@constants` → `src/constants`
-- `@hooks` → `src/hooks`
-- `@context` → `src/context`
-- `@theme` → `src/theme`
+Do not commit `.env.local` or real secrets.
 
-### Environment Variables
+## Contributing
 
-See `.env.example` and [docs/VERCEL_ENV.md](docs/VERCEL_ENV.md). Required for production:
+Contributions are welcome.
 
-- `DATABASE_URL` — Neon PostgreSQL connection string (use pooled URL for serverless)
-- `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, `NEXT_PUBLIC_FIREBASE_PROJECT_ID`, `NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET`, `NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID`, `NEXT_PUBLIC_FIREBASE_APP_ID` — from the Firebase console (see [docs/AUTH_SETUP.md](docs/AUTH_SETUP.md))
+1. Fork the repo, create a branch, and open a PR.
+2. Run `npm run typecheck` and `npm run lint` on touched code.
+3. **UI changes:** Verify in the **same localhost Chrome session** you already use for Budgety (not a separate headless or agent-only browser). See `.cursor/rules/browser-verification-policy.mdc`.
 
-Local secrets belong in `.env.local` only — never commit them.
+## Browser support
 
-## 📱 Browser Support
+Current Chrome, Firefox, Safari, and Edge.
 
-- Chrome (latest)
-- Firefox (latest)
-- Safari (latest)
-- Edge (latest)
-
-## 🤝 Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
-
-1. Fork the repository
-2. Create your feature branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
-
-## 📄 License
+## License
 
 This project is private and proprietary.
 
-## 👤 Author
+## Author
 
-**Farukh Saifi**
-
-- GitHub: [@farukh1x95](https://github.com/farukh1x95)
-- Live Demo: [Budgety](https://farukh1x95.github.io/Budgety)
-
-## 🙏 Acknowledgments
-
-- Material-UI for the excellent component library
-- Recharts for beautiful chart visualizations
-- Vite for the fast build tooling
-- All contributors and users of this project
+**Farukh Saifi** — [GitHub @FarukhSaifi](https://github.com/FarukhSaifi)
 
 ---
 
-Made with ❤️ using React
+Made with care using Next.js, Firebase, and the Budgety design system.

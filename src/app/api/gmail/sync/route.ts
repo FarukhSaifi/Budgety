@@ -4,6 +4,7 @@ import { API_RATE_LIMIT, CRED_ERROR_MESSAGES, ERROR_MESSAGES, GMAIL_DEFAULTS, GM
 
 import type { GmailLockedAttachment, GmailSyncResponse } from "@/types/gmail";
 
+import { extractCardIdentity } from "@utils/cardIdentity";
 import { collectNovelCategories } from "@utils/categoryNormalize";
 import { hasDuplicate } from "@utils/duplicateDetection";
 import { runWithConcurrency } from "@utils/runWithConcurrency";
@@ -20,6 +21,10 @@ import {
   type GmailFetchedMessage,
 } from "@/lib/gmail/gmailClient";
 import { buildLockedAttachmentMeta } from "@/lib/gmail/lockedAttachmentMeta";
+import {
+  deriveStatementPdfPasswordCandidates,
+  resolveStatementPdfPasswords,
+} from "@/lib/gmail/statementPdfPassword";
 import { updateLastSync } from "@/lib/gmail/storage";
 import { checkRateLimit } from "@/lib/rateLimit";
 import { flagNearDuplicatesWithAi } from "@/lib/statement/aiNearDuplicate";
@@ -57,12 +62,20 @@ function withGmailSource(
   rows: ParsedStatementTransaction[],
   messageId: string,
   attachmentId?: string,
+  cardContext?: string,
 ): ParsedStatementTransaction[] {
-  return rows.map((row) => ({
-    ...row,
-    sourceMessageId: messageId,
-    ...(attachmentId ? { sourceAttachmentId: attachmentId } : {}),
-  }));
+  const fromContext = cardContext ? extractCardIdentity(cardContext) : null;
+  return rows.map((row) => {
+    const fromRow = extractCardIdentity(row.title, row.description, row.cardIssuer, row.cardLast4);
+    return {
+      ...row,
+      sourceMessageId: messageId,
+      ...(attachmentId ? { sourceAttachmentId: attachmentId } : {}),
+      cardIssuer: row.cardIssuer || fromContext?.cardIssuer || fromRow.cardIssuer,
+      cardLast4: row.cardLast4 || fromContext?.cardLast4 || fromRow.cardLast4,
+      cardKind: row.cardKind || fromContext?.cardKind || fromRow.cardKind,
+    };
+  });
 }
 
 function isStatementAttachment(att: GmailAttachment): { isPdf: boolean; isCsv: boolean } {
@@ -80,7 +93,7 @@ async function parseAttachment(
   accessToken: string,
   msg: GmailFetchedMessage,
   att: GmailAttachment,
-  pdfPassword: string | undefined,
+  requestPdfPassword?: string,
 ): Promise<{
   parsed: ParsedStatementTransaction[];
   locked?: GmailLockedAttachment;
@@ -94,30 +107,69 @@ async function parseAttachment(
 
     if (isPdf) {
       const arrayBuffer = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
-      // Defer AI near-dupe to the final sync merge (cross-message + existing sample).
-      const chunked = await parsePdfStatementChunked(arrayBuffer, {
-        password: pdfPassword,
-        runAiNearDuplicate: false,
+      const filename = att.filename || GMAIL_DEFAULTS.FALLBACK_PDF_FILENAME;
+      const lockedMeta = buildLockedAttachmentMeta(msg, filename);
+      // Derive candidates from THIS email's instructions — not one global password for all banks.
+      const derived = deriveStatementPdfPasswordCandidates({
+        requestPassword: requestPdfPassword,
+        subject: msg.subject,
+        snippet: msg.snippet,
+        bodyText: msg.bodyText,
+        bodyHtml: msg.bodyHtml,
+        passwordHint: lockedMeta.passwordHint,
+        bankLabel: lockedMeta.bankLabel,
+        filename,
       });
-      const errors: string[] = [];
-      if (chunked.meta.chunkErrors?.length) {
-        errors.push(...chunked.meta.chunkErrors);
+      const candidates =
+        derived.length > 0 ? derived : [{ password: undefined as unknown as string, ruleId: "unknown" as const }];
+      let lastPasswordError: unknown;
+      for (let i = 0; i < candidates.length; i++) {
+        const candidate = candidates[i]!;
+        try {
+          // Defer AI near-dupe to the final sync merge (cross-message + existing sample).
+          const chunked = await parsePdfStatementChunked(arrayBuffer, {
+            password: candidate.password || undefined,
+            runAiNearDuplicate: false,
+          });
+          const errors: string[] = [];
+          if (chunked.meta.chunkErrors?.length) {
+            errors.push(...chunked.meta.chunkErrors);
+          }
+          if (!chunked.transactions.length && chunked.meta.chunksFailed > 0 && chunked.meta.chunksSucceeded === 0) {
+            return {
+              parsed: [],
+              error:
+                chunked.meta.chunkErrors?.[0] ??
+                GMAIL_ERROR_MESSAGES.ATTACHMENT_PARSE_FAILED.replace(
+                  "{filename}",
+                  att.filename || GMAIL_DEFAULTS.FALLBACK_ATTACHMENT_FILENAME,
+                ),
+            };
+          }
+          const withPassword = candidate.password
+            ? chunked.transactions.map((row) => ({
+                ...row,
+                statementPdfPassword: candidate.password,
+                statementPdfPasswordRule: candidate.ruleId,
+              }))
+            : chunked.transactions;
+          return {
+            parsed: withPassword,
+            error: errors.length ? errors.join(" ") : undefined,
+          };
+        } catch (err) {
+          if (isPdfPasswordError(err)) {
+            lastPasswordError = err;
+            if (i < candidates.length - 1) continue;
+            break;
+          }
+          throw err;
+        }
       }
-      if (!chunked.transactions.length && chunked.meta.chunksFailed > 0 && chunked.meta.chunksSucceeded === 0) {
-        return {
-          parsed: [],
-          error:
-            chunked.meta.chunkErrors?.[0] ??
-            GMAIL_ERROR_MESSAGES.ATTACHMENT_PARSE_FAILED.replace(
-              "{filename}",
-              att.filename || GMAIL_DEFAULTS.FALLBACK_ATTACHMENT_FILENAME,
-            ),
-        };
+      if (lastPasswordError && isPdfPasswordError(lastPasswordError)) {
+        throw lastPasswordError;
       }
-      return {
-        parsed: chunked.transactions,
-        error: errors.length ? errors.join(" ") : undefined,
-      };
+      return { parsed: [] };
     }
 
     const extractedText = normalizeStatementText(new TextDecoder("utf-8").decode(data));
@@ -157,7 +209,7 @@ async function processMessage(
   options: {
     includeAttachments: boolean;
     includeAlerts: boolean;
-    pdfPassword?: string;
+    requestPdfPassword?: string;
   },
 ): Promise<MessageParseResult> {
   const result: MessageParseResult = {
@@ -170,6 +222,7 @@ async function processMessage(
 
   try {
     const msg = await getGmailMessage(accessToken, messageId);
+    const cardContext = `${msg.from} ${msg.subject} ${msg.bodyText || ""} ${msg.snippet || ""}`;
 
     if (options.includeAttachments && msg.attachments?.length) {
       const statementAtts = msg.attachments.filter((att) => {
@@ -179,7 +232,7 @@ async function processMessage(
       result.statementAttachmentsFound = statementAtts.length;
 
       const attResults = await Promise.allSettled(
-        statementAtts.map((att) => parseAttachment(accessToken, msg, att, options.pdfPassword)),
+        statementAtts.map((att) => parseAttachment(accessToken, msg, att, options.requestPdfPassword)),
       );
 
       for (let i = 0; i < attResults.length; i++) {
@@ -196,7 +249,8 @@ async function processMessage(
         }
         const value = settled.value;
         if (value.parsed.length) {
-          result.parsed.push(...withGmailSource(value.parsed, msg.id, att?.attachmentId));
+          const attContext = `${cardContext} ${att?.filename || ""}`;
+          result.parsed.push(...withGmailSource(value.parsed, msg.id, att?.attachmentId, attContext));
         }
         if (value.locked) result.locked.push(value.locked);
         if (value.error) result.errors.push(value.error);
@@ -208,7 +262,7 @@ async function processMessage(
         const alertTxs = await parseEmailAlert(msg.subject, msg.bodyHtml, msg.bodyText, msg.date);
         if (alertTxs?.length) {
           result.alertEmailsFound = 1;
-          result.parsed.push(...withGmailSource(alertTxs, msg.id));
+          result.parsed.push(...withGmailSource(alertTxs, msg.id, undefined, cardContext));
         }
       } catch {
         result.errors.push(GMAIL_ERROR_MESSAGES.ALERT_PARSE_FAILED);
@@ -255,7 +309,10 @@ export async function POST(request: Request) {
     const includeAlerts = body.includeAlerts !== false;
     const includeAttachments = body.includeAttachments !== false;
     const includeCred = body.includeCred !== false;
-    const pdfPassword = typeof body.pdfPassword === "string" ? body.pdfPassword.trim() || undefined : undefined;
+    const requestPdfPassword =
+      typeof body.pdfPassword === "string" ? body.pdfPassword : undefined;
+    // Keep a cheap configured check for status-style callers; per-message derivation happens in parseAttachment.
+    void resolveStatementPdfPasswords(requestPdfPassword);
     const existingTransactions = Array.isArray(body.existingTransactions) ? body.existingTransactions : [];
     const maxEmails = clampInt(
       body.maxEmails,
@@ -289,7 +346,7 @@ export async function POST(request: Request) {
       processMessage(accessToken, item.id, {
         includeAttachments,
         includeAlerts,
-        pdfPassword,
+        requestPdfPassword,
       }),
     );
 
@@ -387,6 +444,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
     // Never forward raw Error.message — upstream providers may embed response bodies.
-    return NextResponse.json({ error: GMAIL_ERROR_MESSAGES.SYNC_FAILED }, { status: 500 });
+    const debugName = err instanceof Error ? err.name : typeof err;
+    const debugMsg = err instanceof Error ? err.message.slice(0, 160) : "";
+    return NextResponse.json(
+      {
+        error: GMAIL_ERROR_MESSAGES.SYNC_FAILED,
+        ...(process.env.NODE_ENV !== "production"
+          ? { debug: { name: debugName, message: debugMsg } }
+          : {}),
+      },
+      { status: 500 },
+    );
   }
 }

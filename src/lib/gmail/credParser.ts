@@ -237,6 +237,9 @@ export function toCredSpendTransaction(parsed: ParsedCredEmail): ParsedStatement
     description: title,
     mode: paymentMode,
     sourceMessageId: parsed.messageId,
+    cardIssuer: parsed.cardIssuer || null,
+    cardLast4: parsed.cardLast4 || null,
+    cardKind: "credit",
   };
 }
 

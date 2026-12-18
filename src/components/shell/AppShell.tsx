@@ -4,9 +4,18 @@ import { useMemo, type ReactNode } from "react";
 
 import { usePathname } from "next/navigation";
 
-import { DESIGN_SYSTEM_UI, ERROR_MESSAGES, RESPONSIVE, SHELL_LAYOUT, UI_TEXT } from "@constants";
+import {
+  DESIGN_SYSTEM_UI,
+  DS_SPACING,
+  ERROR_MESSAGES,
+  RESPONSIVE,
+  SHELL_LAYOUT,
+  UI_TEXT,
+} from "@constants";
 
 import { Button, ErrorBoundary } from "@common";
+
+import { DesktopOnly, MobileOnly } from "@ui";
 
 import { AskBudgetyWidget } from "@components/features/chat/AskBudgetyWidget";
 import { GmailAutoSyncBanner } from "@components/features/transactions/GmailAutoSyncBanner";
@@ -61,27 +70,28 @@ export function AppShell({ children }: AppShellProps) {
           >
             {DESIGN_SYSTEM_UI.SKIP_TO_MAIN_CONTENT}
           </a>
-          <Sidebar />
+          <DesktopOnly>
+            <Sidebar />
+          </DesktopOnly>
           <div className={cn("flex min-h-screen flex-col", SHELL_LAYOUT.MAIN_OFFSET_CLASS)}>
-            <div
-              className={cn(
-                hideTopBarMobile && SHELL_LAYOUT.DESKTOP_CHROME_ONLY_CLASS,
-                hideTopBarDesktop && "md:hidden",
-              )}
-            >
-              <TopBar />
-            </div>
+            <DesktopOnly>
+              {!hideTopBarDesktop ? <TopBar /> : null}
+            </DesktopOnly>
+            <MobileOnly>
+              {!hideTopBarMobile ? <TopBar /> : null}
+            </MobileOnly>
             <main
               id="main-content"
               tabIndex={-1}
               className={cn(
-                "mx-auto w-full max-w-page flex-1 pt-3 outline-none md:pt-5 xl:pt-6",
+                "mx-auto w-full max-w-page flex-1 outline-none",
+                DS_SPACING.MAIN_PT_CLASS,
                 SHELL_LAYOUT.PAGE_PADDING_X_CLASS,
+                // Native mobile: clear bottom nav + home indicator
                 RESPONSIVE.MOBILE_MAIN_PADDING_BOTTOM_CLASS,
-                RESPONSIVE.SAFE_AREA_X_CLASS,
                 "md:pb-8 xl:pb-10",
-                hideTopBarMobile && RESPONSIVE.SAFE_AREA_TOP_CLASS,
-                isImportPage && "max-w-none px-0 md:px-0 lg:px-0 xl:px-0",
+                isImportPage &&
+                  "max-w-none !pl-[env(safe-area-inset-left,0px)] !pr-[env(safe-area-inset-right,0px)]",
               )}
             >
               <ErrorBoundary
@@ -99,7 +109,9 @@ export function AppShell({ children }: AppShellProps) {
               </ErrorBoundary>
             </main>
           </div>
-          <BottomNav />
+          <MobileOnly>
+            <BottomNav />
+          </MobileOnly>
           <GmailAutoSyncBanner active={autoSyncing} />
           <AskBudgetyWidget />
         </div>

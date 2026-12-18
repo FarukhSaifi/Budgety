@@ -53,7 +53,7 @@
   --color-info-soft: #e2e7ff;
 
   /* Elevation */
-  --shadow-card: 0 1px 3px 0 rgba(19, 27, 46, 0.06), 0 1px 2px 0 rgba(19, 27, 46, 0.04);
+  --shadow-card: 0 1px 2px 0 rgba(19, 27, 46, 0.04), 0 0 0 1px rgba(19, 27, 46, 0.03);
   --shadow-elevated: 0 12px 32px -12px rgba(67, 67, 213, 0.22);
   --shadow-glow: 0 0 24px rgba(93, 95, 239, 0.28);
 
@@ -64,14 +64,21 @@
   --glass-bg: rgba(255, 255, 255, 0.72);
   --glass-nav-bg: rgba(255, 255, 255, 0.78);
   --glass-border: rgba(19, 27, 46, 0.06);
+  /* Shell rail nav — readable on glass-nav (not flat surface-low) */
+  --nav-item-hover-bg: color-mix(in srgb, var(--color-primary) 12%, var(--color-surface-container));
+  --nav-item-hover-color: var(--color-primary);
+  --nav-item-active-hover-bg: color-mix(in srgb, var(--color-primary) 18%, var(--color-primary-soft));
+  --nav-item-hover-ring: color-mix(in srgb, var(--color-primary) 16%, transparent);
+  --table-row-hover-bg: color-mix(in srgb, var(--color-primary) 9%, var(--color-card));
+  --table-row-active-bg: color-mix(in srgb, var(--color-primary) 14%, var(--color-card));
+  --table-row-focus-ring: color-mix(in srgb, var(--color-primary) 38%, transparent);
   --scrollbar-track: #f2f3ff;
   --scrollbar-thumb: #c1c1ff;
   --focus-ring: #4343d5;
 
-  /* Typography scale (Geist) + banking numeric face */
-  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
-  --font-numeric: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas,
-    "Liberation Mono", "Courier New", monospace;
+  /* Typography — JetBrains Mono UI text; Geist tabular lining figures for amounts */
+  --font-sans: "JetBrains Mono", ui-monospace, "Cascadia Code", Menlo, monospace;
+  --font-numeric: "Geist", ui-sans-serif, system-ui, sans-serif;
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
   --text-md: 1rem;
@@ -93,7 +100,8 @@
   --space-8: 2rem;
   --space-12: 3rem;
   --space-16: 4rem;
-  --space-section: 1.25rem;
+  /* Page section gap — keep in sync with DS_SPACING.PAGE (xs: 16px → md: 24px) */
+  --space-section: 1rem;
   --space-card-padding: 1.25rem;
   --space-10: 2.5rem;
   --page-max-width: 80rem;
@@ -117,6 +125,23 @@
   --duration-fast: 120ms;
   --duration-normal: 200ms;
   --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Section rhythm scales with PageShell / DS_SPACING.PAGE */
+@media (min-width: 640px) {
+  :root {
+    --space-section: 1.25rem;
+  }
+}
+@media (min-width: 768px) {
+  :root {
+    --space-section: 1.5rem;
+  }
+}
+@media (min-width: 1280px) {
+  :root {
+    --space-section: 1.75rem;
+  }
 }
 
 /* Budgety Clarity — Obsidian Flux (dark) */
@@ -159,6 +184,13 @@ html.dark {
   --glass-bg: rgba(28, 27, 28, 0.82);
   --glass-nav-bg: rgba(19, 19, 20, 0.88);
   --glass-border: rgba(229, 226, 227, 0.08);
+  --nav-item-hover-bg: color-mix(in srgb, var(--color-primary) 16%, var(--color-surface-high));
+  --nav-item-hover-color: var(--color-primary);
+  --nav-item-active-hover-bg: color-mix(in srgb, var(--color-primary) 28%, var(--color-primary-soft));
+  --nav-item-hover-ring: color-mix(in srgb, var(--color-primary) 22%, transparent);
+  --table-row-hover-bg: color-mix(in srgb, var(--color-primary) 14%, var(--color-card));
+  --table-row-active-bg: color-mix(in srgb, var(--color-primary) 22%, var(--color-card));
+  --table-row-focus-ring: color-mix(in srgb, var(--color-primary-light) 45%, transparent);
   --scrollbar-track: #1c1b1c;
   --scrollbar-thumb: #3b494b;
   --focus-ring: #c1c1ff;
@@ -180,8 +212,8 @@ html.dark {
   .font-numeric,
   .tabular-nums {
     font-family: var(--font-numeric);
-    font-variant-numeric: tabular-nums;
-    font-feature-settings: "tnum" 1;
+    font-variant-numeric: tabular-nums lining-nums;
+    font-feature-settings: "tnum" 1, "lnum" 1;
   }
 
   .text-label {
@@ -217,12 +249,22 @@ html.dark {
   .balance-gradient {
     background: linear-gradient(135deg, #1a2b88 0%, #3b41c8 45%, #6b5ce7 100%);
   }
-  .text-display-balance {
+  .text-display-balance,
+  .font-numeric-display {
     font-family: var(--font-numeric);
-    font-variant-numeric: tabular-nums;
-    font-feature-settings: "tnum" 1;
+    font-variant-numeric: tabular-nums lining-nums;
+    font-feature-settings: "tnum" 1, "lnum" 1;
     letter-spacing: -0.02em;
     font-weight: 700;
+  }
+
+  /** List / table / row amounts — aligned columns without display-scale type. */
+  .font-amount {
+    font-family: var(--font-numeric);
+    font-variant-numeric: tabular-nums lining-nums;
+    font-feature-settings: "tnum" 1, "lnum" 1;
+    font-weight: 600;
+    letter-spacing: -0.01em;
   }
 
   /* DatePicker numeric values (field + portaled calendar day/year) */
@@ -268,6 +310,19 @@ html.dark {
   .motion-disclosure-in {
     animation: motion-disclosure-in var(--duration-normal) var(--ease-standard) both;
   }
+  /** Soft page / screen enter — fade + slight rise (P0 motion). */
+  .motion-page-enter {
+    animation: motion-page-enter var(--duration-normal) var(--ease-standard) both;
+  }
+  .motion-section-enter {
+    animation: motion-disclosure-in var(--duration-normal) var(--ease-standard) both;
+  }
+  .motion-section-enter-delay-1 {
+    animation-delay: 40ms;
+  }
+  .motion-section-enter-delay-2 {
+    animation-delay: 80ms;
+  }
 
   /** Stitch SVG icons — inherit currentColor; brand/outline tokens on parent */
   .icon-tone-default {
@@ -286,8 +341,12 @@ html.dark {
       border-color var(--duration-fast) var(--ease-standard),
       background-color var(--duration-fast) var(--ease-standard);
   }
-  .interactive-card:hover {
-    box-shadow: var(--shadow-elevated);
+  /* Hover elevation only when the device supports hover (not phone touch). */
+  @media (hover: hover) and (pointer: fine) {
+    .interactive-card:hover {
+      box-shadow: 0 2px 8px -2px rgba(19, 27, 46, 0.08), 0 0 0 1px rgba(67, 67, 213, 0.06);
+      border-color: color-mix(in srgb, var(--color-outline-variant) 55%, transparent);
+    }
   }
 
   .interactive-press {
@@ -323,20 +382,58 @@ html.dark {
     transition:
       color var(--duration-fast) var(--ease-standard),
       background-color var(--duration-fast) var(--ease-standard),
+      box-shadow var(--duration-fast) var(--ease-standard),
       transform var(--duration-fast) var(--ease-standard);
+  }
+  .interactive-nav-item:not(.interactive-nav-item--active) {
+    color: var(--color-on-surface-variant);
+  }
+  .interactive-nav-item--active {
+    background-color: var(--color-primary-soft);
+    color: var(--color-primary);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .interactive-nav-item:not(.interactive-nav-item--active):hover {
+      background-color: var(--nav-item-hover-bg);
+      color: var(--nav-item-hover-color);
+      box-shadow: 0 0 0 1px var(--nav-item-hover-ring);
+    }
+    .interactive-nav-item--active:hover {
+      background-color: var(--nav-item-active-hover-bg);
+      box-shadow: 0 0 0 1px var(--nav-item-hover-ring);
+    }
+  }
+  .interactive-nav-item:focus-visible {
+    background-color: var(--nav-item-hover-bg);
+    color: var(--nav-item-hover-color);
+    box-shadow: 0 0 0 1px var(--nav-item-hover-ring);
+  }
+  .interactive-nav-item--active:focus-visible {
+    background-color: var(--nav-item-active-hover-bg);
+    color: var(--color-primary);
   }
   .interactive-nav-item:active {
     transform: scale(0.97);
   }
+  .interactive-nav-item--active:active {
+    background-color: var(--nav-item-active-hover-bg);
+  }
 
   .interactive-row {
-    transition: background-color var(--duration-fast) var(--ease-standard);
+    transition:
+      background-color var(--duration-fast) var(--ease-standard),
+      box-shadow var(--duration-fast) var(--ease-standard);
   }
   .interactive-row:hover {
-    background-color: var(--color-surface-low);
+    background-color: var(--table-row-hover-bg);
   }
   .interactive-row:active {
-    background-color: var(--color-surface-container);
+    background-color: var(--table-row-active-bg);
+  }
+  .interactive-row:focus-visible {
+    background-color: var(--table-row-hover-bg);
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--table-row-focus-ring);
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -347,6 +444,14 @@ html.dark {
     }
     .interactive-card {
       transition: none;
+    }
+    .motion-page-enter,
+    .motion-section-enter,
+    .motion-disclosure-in,
+    .motion-popover-in {
+      animation: none;
+      opacity: 1;
+      transform: none;
     }
   }
 
@@ -411,11 +516,18 @@ html.dark {
 @keyframes motion-disclosure-in {
   from {
     opacity: 0;
-    transform: translateY(-4px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+  }
+}
+
+@keyframes motion-page-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }
 
@@ -793,80 +905,114 @@ body {
 .Toastify__toast-container {
   z-index: 9999;
 }
-.Toastify__toast {
-  border-radius: 12px;
-  box-shadow: var(--shadow-elevated);
-  font-family: inherit;
-}
 
 /*
- * react-toastify v11 applies theme classes (e.g. .Toastify__toast-theme--light)
- * with a white background. Older overrides only set color: white on --success,
- * which made message text invisible (white-on-white). Match theme+type so
- * background and text contrast correctly.
+ * Design-system glass toasts — card surface + type accent (border/icon/progress).
+ * Do not paint solid theme fills; they fight ToastHost `!bg-card` / `!text-brand-deep`.
  */
+.Toastify__toast {
+  font-family: inherit;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  color: var(--color-on-surface);
+  background: color-mix(in srgb, var(--color-card) 95%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-outline-variant) 40%, transparent);
+  box-shadow: var(--shadow-elevated);
+}
+
+.Toastify__toast-theme--light,
+.Toastify__toast-theme--dark,
+.Toastify__toast-theme--colored,
 .Toastify__toast-theme--light.Toastify__toast--success,
 .Toastify__toast-theme--dark.Toastify__toast--success,
-.Toastify__toast-theme--colored.Toastify__toast--success {
-  background: var(--color-income);
-  color: #ffffff;
-  --toastify-icon-color-success: #ffffff;
-}
-html.dark .Toastify__toast-theme--dark.Toastify__toast--success,
-html.dark .Toastify__toast-theme--colored.Toastify__toast--success {
-  color: #0e0e0f;
-  --toastify-icon-color-success: #0e0e0f;
-}
-
+.Toastify__toast-theme--colored.Toastify__toast--success,
 .Toastify__toast-theme--light.Toastify__toast--error,
 .Toastify__toast-theme--dark.Toastify__toast--error,
-.Toastify__toast-theme--colored.Toastify__toast--error {
-  background: #ef4444;
-  color: #ffffff;
-}
-
+.Toastify__toast-theme--colored.Toastify__toast--error,
 .Toastify__toast-theme--light.Toastify__toast--warning,
 .Toastify__toast-theme--dark.Toastify__toast--warning,
-.Toastify__toast-theme--colored.Toastify__toast--warning {
-  background: var(--color-warning);
-  color: #ffffff;
-}
-
+.Toastify__toast-theme--colored.Toastify__toast--warning,
 .Toastify__toast-theme--light.Toastify__toast--info,
 .Toastify__toast-theme--dark.Toastify__toast--info,
 .Toastify__toast-theme--colored.Toastify__toast--info {
-  background: var(--color-primary-container);
-  color: #ffffff;
+  background: color-mix(in srgb, var(--color-card) 95%, transparent);
+  color: var(--color-on-surface);
 }
 
+.Toastify__toast--success {
+  --toastify-icon-color-success: var(--color-income);
+  border-color: color-mix(in srgb, var(--color-income) 45%, transparent);
+}
+.Toastify__toast--error {
+  --toastify-icon-color-error: var(--color-expense);
+  border-color: color-mix(in srgb, var(--color-expense) 45%, transparent);
+}
+.Toastify__toast--warning {
+  --toastify-icon-color-warning: var(--color-warning);
+  border-color: color-mix(in srgb, var(--color-warning) 50%, transparent);
+}
+.Toastify__toast--info {
+  --toastify-icon-color-info: var(--color-primary);
+  border-color: color-mix(in srgb, var(--color-primary) 40%, transparent);
+}
+
+.Toastify__toast-body {
+  margin: 0;
+  padding: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--color-on-surface);
+}
+
+.Toastify__progress-bar,
+.Toastify__progress-bar--wrp .Toastify__progress-bar {
+  height: 2px;
+}
 .Toastify__toast--success .Toastify__progress-bar,
-.Toastify__toast--error .Toastify__progress-bar,
-.Toastify__toast--warning .Toastify__progress-bar,
-.Toastify__toast--info .Toastify__progress-bar,
-.Toastify__toast--success .Toastify__progress-bar--wrp .Toastify__progress-bar,
-.Toastify__toast--error .Toastify__progress-bar--wrp .Toastify__progress-bar,
-.Toastify__toast--warning .Toastify__progress-bar--wrp .Toastify__progress-bar,
-.Toastify__toast--info .Toastify__progress-bar--wrp .Toastify__progress-bar {
-  background: rgba(255, 255, 255, 0.35);
+.Toastify__toast--success .Toastify__progress-bar--wrp .Toastify__progress-bar {
+  background: var(--color-income);
 }
-html.dark .Toastify__toast--success .Toastify__progress-bar,
-html.dark .Toastify__toast--success .Toastify__progress-bar--wrp .Toastify__progress-bar {
-  background: rgba(14, 14, 15, 0.35);
+.Toastify__toast--error .Toastify__progress-bar,
+.Toastify__toast--error .Toastify__progress-bar--wrp .Toastify__progress-bar {
+  background: var(--color-expense);
+}
+.Toastify__toast--warning .Toastify__progress-bar,
+.Toastify__toast--warning .Toastify__progress-bar--wrp .Toastify__progress-bar {
+  background: var(--color-warning);
+}
+.Toastify__toast--info .Toastify__progress-bar,
+.Toastify__toast--info .Toastify__progress-bar--wrp .Toastify__progress-bar,
+.Toastify__toast--default .Toastify__progress-bar,
+.Toastify__toast--default .Toastify__progress-bar--wrp .Toastify__progress-bar {
+  background: var(--color-primary);
 }
 
-.Toastify__toast--success .Toastify__close-button,
-.Toastify__toast--error .Toastify__close-button,
-.Toastify__toast--warning .Toastify__close-button,
-.Toastify__toast--info .Toastify__close-button {
-  color: #ffffff;
-  opacity: 0.85;
+.Toastify__close-button {
+  position: static;
+  top: auto;
+  right: auto;
+  flex-shrink: 0;
+  align-self: center;
+  margin: 0;
+  padding: 0.25rem;
+  width: 1.75rem;
+  height: 1.75rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-on-surface-variant);
+  opacity: 0.75;
 }
-html.dark .Toastify__toast--success .Toastify__close-button {
-  color: #0e0e0f;
+
+.Toastify__toast--rtl .Toastify__close-button {
+  left: auto;
+  right: auto;
 }
-.Toastify__toast--success .Toastify__close-button:hover,
-.Toastify__toast--error .Toastify__close-button:hover,
-.Toastify__toast--warning .Toastify__close-button:hover,
-.Toastify__toast--info .Toastify__close-button:hover {
+.Toastify__close-button:hover {
   opacity: 1;
+  color: var(--color-on-surface);
 }

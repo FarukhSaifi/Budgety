@@ -7,7 +7,13 @@ import type { GmailUnlockAttachmentRequest } from "@/types/gmail";
 import { collectNovelCategories } from "@utils/categoryNormalize";
 
 import { GmailAuthError, resolveGmailAccessToken } from "@/lib/gmail/accessToken";
-import { downloadGmailAttachment } from "@/lib/gmail/gmailClient";
+import { downloadGmailAttachment, getGmailMessage } from "@/lib/gmail/gmailClient";
+import { buildLockedAttachmentMeta } from "@/lib/gmail/lockedAttachmentMeta";
+import {
+  deriveStatementPdfPasswordCandidates,
+  rememberBankPasswordApproach,
+  type DerivedPdfPasswordCandidate,
+} from "@/lib/gmail/statementPdfPassword";
 import { classifyAiParseError } from "@/lib/statement/aiParse";
 import { parsePdfStatementChunked } from "@/lib/statement/chunkedParse";
 import { isPdfPasswordError } from "@/lib/statement/pdfPasswordError";
@@ -30,17 +36,10 @@ export async function POST(request: Request) {
     const { userId } = await requireOwnedUserId(request, body.userId);
     const messageId = body.messageId?.trim();
     const attachmentId = body.attachmentId?.trim();
-    const pdfPassword = body.pdfPassword?.trim();
+    const filenameHint = body.filename?.trim() || "";
 
     if (!messageId || !attachmentId) {
       return jsonError(GMAIL_ERROR_MESSAGES.UNLOCK_MISSING_FIELDS, 400);
-    }
-    if (!pdfPassword) {
-      return jsonError(
-        ERROR_MESSAGES.PDF_PASSWORD_REQUIRED,
-        STATEMENT_IMPORT.PDF_PASSWORD_REQUIRED_HTTP_STATUS,
-        STATEMENT_IMPORT.PDF_PASSWORD_CODES.REQUIRED,
-      );
     }
 
     let accessToken: string;
@@ -57,6 +56,61 @@ export async function POST(request: Request) {
       return jsonError(GMAIL_ERROR_MESSAGES.ACCOUNT_NOT_CONNECTED, 401, STATEMENT_IMPORT.AUTH_UNAUTHORIZED_CODE);
     }
 
+    // Load the statement email so password rules come from THIS message's body —
+    // not a single global password for every bank.
+    let emailContext: {
+      subject?: string;
+      snippet?: string;
+      bodyText?: string;
+      bodyHtml?: string;
+      passwordHint?: string;
+      bankLabel?: string;
+      filename?: string;
+      from?: string;
+    } = {
+      subject: body.subject,
+      passwordHint: body.passwordHint,
+      bankLabel: body.bankLabel,
+      filename: filenameHint || undefined,
+      from: body.from,
+    };
+
+    try {
+      const msg = await getGmailMessage(accessToken, messageId);
+      const meta = buildLockedAttachmentMeta(msg, filenameHint || msg.attachments?.[0]?.filename || "");
+      emailContext = {
+        subject: msg.subject,
+        snippet: msg.snippet,
+        bodyText: msg.bodyText,
+        bodyHtml: msg.bodyHtml,
+        passwordHint: body.passwordHint || meta.passwordHint,
+        bankLabel: body.bankLabel || meta.bankLabel,
+        filename: filenameHint || undefined,
+        from: msg.from,
+      };
+    } catch {
+      // Fall back to client-provided hint/bank/subject when the message refetch fails.
+    }
+
+    const candidates: DerivedPdfPasswordCandidate[] = deriveStatementPdfPasswordCandidates({
+      requestPassword: typeof body.pdfPassword === "string" ? body.pdfPassword : undefined,
+      subject: emailContext.subject,
+      snippet: emailContext.snippet,
+      bodyText: emailContext.bodyText,
+      bodyHtml: emailContext.bodyHtml,
+      passwordHint: emailContext.passwordHint,
+      bankLabel: emailContext.bankLabel,
+      filename: emailContext.filename,
+    });
+
+    if (candidates.length === 0) {
+      return jsonError(
+        ERROR_MESSAGES.PDF_PASSWORD_REQUIRED,
+        STATEMENT_IMPORT.PDF_PASSWORD_REQUIRED_HTTP_STATUS,
+        STATEMENT_IMPORT.PDF_PASSWORD_CODES.REQUIRED,
+      );
+    }
+
     let data: Uint8Array;
     try {
       data = await downloadGmailAttachment(accessToken, messageId, attachmentId);
@@ -65,10 +119,35 @@ export async function POST(request: Request) {
     }
 
     const arrayBuffer = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
+    const filename = filenameHint || emailContext.filename || "statement.pdf";
 
     let chunked;
+    let usedCandidate: DerivedPdfPasswordCandidate | undefined;
+    let lastPasswordError: unknown;
     try {
-      chunked = await parsePdfStatementChunked(arrayBuffer, { password: pdfPassword });
+      for (let i = 0; i < candidates.length; i++) {
+        const candidate = candidates[i]!;
+        try {
+          chunked = await parsePdfStatementChunked(arrayBuffer, { password: candidate.password });
+          usedCandidate = candidate;
+          lastPasswordError = undefined;
+          break;
+        } catch (err) {
+          if (isPdfPasswordError(err)) {
+            lastPasswordError = err;
+            if (i < candidates.length - 1) continue;
+          }
+          throw err;
+        }
+      }
+      if (!chunked && lastPasswordError) throw lastPasswordError;
+      if (!chunked) {
+        return jsonError(
+          ERROR_MESSAGES.PDF_PASSWORD_REQUIRED,
+          STATEMENT_IMPORT.PDF_PASSWORD_REQUIRED_HTTP_STATUS,
+          STATEMENT_IMPORT.PDF_PASSWORD_CODES.REQUIRED,
+        );
+      }
     } catch (err) {
       if (isPdfPasswordError(err)) {
         const status =
@@ -81,6 +160,16 @@ export async function POST(request: Request) {
       if (aiErr) {
         return jsonError(aiErr.message, aiErr.status, aiErr.code);
       }
+      // Surface a safe, actionable message — include exception name when present so
+      // unlock UI is not a opaque 500 after password retries.
+      const detail =
+        err instanceof Error && err.name
+          ? `${GMAIL_ERROR_MESSAGES.UNLOCK_ATTACHMENT_FAILED} (${err.name})`
+          : GMAIL_ERROR_MESSAGES.UNLOCK_ATTACHMENT_FAILED;
+      return jsonError(detail, 500);
+    }
+
+    if (!chunked) {
       return jsonError(GMAIL_ERROR_MESSAGES.UNLOCK_ATTACHMENT_FAILED, 500);
     }
 
@@ -99,12 +188,34 @@ export async function POST(request: Request) {
       return jsonError(ERROR_MESSAGES.STATEMENT_NO_TRANSACTIONS, 422);
     }
 
+    const { extractCardIdentity } = await import("@utils/cardIdentity");
+    const cardContext = `${emailContext.from || ""} ${emailContext.subject || ""} ${filename}`;
+    const card = extractCardIdentity(cardContext);
     const transactions = chunked.transactions.map((row) => ({
       ...row,
       sourceMessageId: messageId,
       sourceAttachmentId: attachmentId,
+      cardIssuer: row.cardIssuer || card.cardIssuer,
+      cardLast4: row.cardLast4 || card.cardLast4,
+      cardKind: row.cardKind || card.cardKind,
+      ...(usedCandidate
+        ? {
+            statementPdfPassword: usedCandidate.password,
+            statementPdfPasswordRule: usedCandidate.ruleId,
+          }
+        : {}),
     }));
     const discoveredCategories = collectNovelCategories(transactions);
+
+    if (usedCandidate && emailContext.bankLabel) {
+      await rememberBankPasswordApproach({
+        bankLabel: emailContext.bankLabel,
+        ruleId: usedCandidate.ruleId,
+        patternId: usedCandidate.sourcePatternId,
+        password: usedCandidate.password,
+      });
+    }
+
     const success: ParseStatementSuccess = {
       transactions,
       meta: {
@@ -112,6 +223,14 @@ export async function POST(request: Request) {
         count: transactions.length,
         discoveredCategories,
         ...chunked.meta,
+        ...(usedCandidate
+          ? {
+              pdfUnlockPassword: usedCandidate.password,
+              pdfUnlockRuleId: usedCandidate.ruleId,
+              pdfUnlockPatternId: usedCandidate.sourcePatternId,
+              pdfUnlockBankLabel: emailContext.bankLabel,
+            }
+          : {}),
       },
     };
     return NextResponse.json(success);

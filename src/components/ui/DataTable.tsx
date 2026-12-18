@@ -43,6 +43,8 @@ export interface DataTableProps<TData extends RowData> {
   bare?: boolean;
   /** Override tbody max-height for virtualized / scroll regions. */
   maxHeightClassName?: string;
+  /** e.g. `min-w-[52rem]` for wide ledgers */
+  tableClassName?: string;
   /**
    * Feature-owned full row markup (e.g. ImportPreviewRow `<tr>`).
    * When set, DataTable still renders headers; body uses this renderer.
@@ -66,6 +68,7 @@ export function DataTable<TData extends RowData>({
   onRowClick,
   bare = false,
   maxHeightClassName,
+  tableClassName,
   renderRow,
 }: DataTableProps<TData>) {
   const rows = table.getRowModel().rows;
@@ -81,7 +84,7 @@ export function DataTable<TData extends RowData>({
       )}
     >
       <div className={cn("overflow-auto", maxHeightClassName)}>
-        <table className="w-full border-collapse text-left">
+        <table className={cn("w-full border-collapse text-left", tableClassName)}>
           <thead
             className={cn(
               "bg-surface-low/90 text-label text-on-surface-variant backdrop-blur",
@@ -160,10 +163,8 @@ export function DataTable<TData extends RowData>({
                   className={cn(
                     "bg-card",
                     ICON_SYSTEM.ROW_CLASS,
-                    "hover:bg-surface-low/80",
-                    row.getIsSelected() && "bg-primary-soft/40",
-                    onRowClick &&
-                      "cursor-pointer focus-visible:bg-surface-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-main/50",
+                    row.getIsSelected() && "!bg-primary-soft/45",
+                    onRowClick && "cursor-pointer",
                   )}
                   onClick={onRowClick ? () => onRowClick(row) : undefined}
                   onKeyDown={

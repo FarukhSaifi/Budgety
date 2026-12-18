@@ -1,46 +1,60 @@
 "use client";
 
-import { startTransition, useCallback, useEffect, useMemo, useState } from "react";
+import { startTransition, useCallback, useEffect, useMemo, useState, type ChangeEvent, type KeyboardEvent } from "react";
 
-import Link from "next/link";
+import Box from "@mui/material/Box";
+import { useRouter } from "next/navigation";
 
 import {
   CURRENCY_SYMBOL,
   DESIGN_SYSTEM_UI,
   EXPENSE_CATEGORIES,
-  PAGE_LAYOUT,
+  RESPONSIVE,
   TRANSACTION_TYPES,
   UI_MOTION,
   UI_TEXT,
-  VIEW_TYPE_LABELS,
   VIEW_TYPES,
 } from "@constants";
 
 import { APP_ROUTES } from "@constants/routes";
 
-import { Button, EmptyState, PeriodShiftPill, Spinner, StatCard } from "@common";
+import { StatCard } from "@common";
 
-import { AskBudgetyTrigger } from "@components/features/chat/AskBudgetyTrigger";
+import { Button } from "@ui";
+import {
+  Chip,
+  DesktopOnly,
+  DsGrid,
+  DsGridItem,
+  MobileOnly,
+  PageShell,
+  Section,
+  Skeleton,
+  Stack,
+  SurfaceCard,
+  Text,
+} from "@ui";
+
+import { IconButton } from "@ui/icons";
+
 import { TransactionsDataTable } from "@components/features/transactions/TransactionsDataTable";
 import {
   AddIcon,
-  CalendarTodayIcon,
   CloseIcon,
   CloudUploadIcon,
   ExpandMoreIcon,
   FilterListIcon,
-  ListAltIcon,
   ReceiptLongIcon,
   SearchIcon,
+  TrendingDownIcon,
   TrendingUpIcon,
 } from "@components/icons";
-import { FilterPills, SpendSummaryBar, TransactionGroup } from "@components/mobile";
+import { SpendSummaryBar, TransactionGroup } from "@components/mobile";
 import { useAddTransaction } from "@components/shell/AddTransactionProvider";
-import { PeriodPicker } from "@components/shell/PeriodPicker";
-import { MobileShellMenuButton } from "@components/shell/ShellMobileNav";
 
 import { periodNeedsCalendarMonthNav, useBudgetCalculations } from "@hooks/useBudgetCalculations";
 import { useCurrencyFormatter } from "@hooks/useCurrencyFormatter";
+import { formatForDisplay } from "@hooks/useDateFormatter";
 import { useUiPeriod } from "@hooks/useUiPeriod";
 import { useAppDispatch, useAppSelector } from "@store/hooks";
 import { loadOlderTransactions } from "@store/slices/transactionsSlice";
@@ -55,6 +69,8 @@ import type { Transaction, TransactionFilter, ViewType } from "@/types";
 
 import { TransactionCalendar } from "./TransactionCalendar";
 import { TransactionModal } from "./TransactionModal";
+import { TransactionsScreenToolbar } from "./TransactionsScreenToolbar";
+import { TransactionsTypeFilterTabs } from "./TransactionsTypeFilterTabs";
 
 function groupByDate(rows: Transaction[]) {
   const map = new Map<string, Transaction[]>();
@@ -66,21 +82,46 @@ function groupByDate(rows: Transaction[]) {
   return [...map.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1));
 }
 
-/** Stitch mobile group header: "21 Mon 12.2025" */
+/** Stitch mobile group header: day numeral + weekday + canonical display date */
 function formatGroupHeader(isoDay: string): { dayNumber: string; label: string } {
   const d = new Date(isoDay);
   if (Number.isNaN(d.getTime())) return { dayNumber: "", label: isoDay };
   const weekday = d.toLocaleDateString("en-GB", { weekday: "short" });
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  const year = d.getFullYear();
   return {
     dayNumber: String(d.getDate()).padStart(2, "0"),
-    label: `${weekday} ${month}.${year}`,
+    label: `${weekday}, ${formatForDisplay(isoDay)}`,
   };
+}
+
+function TransactionsLoadingSkeleton() {
+  return (
+    <Stack spacing={{ xs: 2, md: 2.5 }} fullWidth>
+      <DsGrid>
+        {[0, 1, 2].map((i) => (
+          <DsGridItem key={i} size={{ xs: 12, sm: 6, md: 4 }} className="min-w-0">
+            <div className="h-full min-h-[7.5rem] rounded-card border border-outline-variant/60 bg-card p-4 shadow-card md:p-5">
+              <Stack spacing={1.5} fullWidth>
+                <Skeleton className="!h-4 !w-1/3" variant="text" />
+                <Skeleton className="!h-9 !w-2/3" variant="text" />
+              </Stack>
+            </div>
+          </DsGridItem>
+        ))}
+      </DsGrid>
+      <SurfaceCard disableContentPadding interactive={false}>
+        <Stack spacing={1.25} className="p-3 sm:p-4">
+          {Array.from({ length: 7 }, (_, i) => (
+            <Skeleton key={i} className="!h-11 !w-full" variant="rounded" />
+          ))}
+        </Stack>
+      </SurfaceCard>
+    </Stack>
+  );
 }
 
 export function TransactionsScreen() {
   const dispatch = useAppDispatch();
+  const router = useRouter();
   const userId = useAppSelector((state) => state.auth.user?.uid);
   const transactions = useAppSelector((state) => state.transactions.items);
   const txStatus = useAppSelector((state) => state.transactions.status);
@@ -135,7 +176,6 @@ export function TransactionsScreen() {
       setCalendarYear(selectedYear);
       return;
     }
-    // Seed calendar month once when entering multi-month periods.
     setCalendarMonth(selectedMonth);
     setCalendarYear(selectedYear);
   }, [needsOwnCalendarNav, selectedMonth, selectedYear, viewPeriod]);
@@ -170,7 +210,6 @@ export function TransactionsScreen() {
 
   const groups = useMemo(() => groupByDate(rows), [rows]);
 
-  /** Categories from the active type tab: All = every txn category; Income/Expense/Transfer = that pool only. */
   const spendSegments = useMemo(() => {
     const pool = filterByTransactionType(filteredTransactions, typeFilter);
 
@@ -272,403 +311,380 @@ export function TransactionsScreen() {
     [rows],
   );
   const filteredNetLabel = `${filteredNet >= 0 ? UI_TEXT.INCOME_SYMBOL : UI_TEXT.EXPENSE_SYMBOL}${CURRENCY_SYMBOL}${formatCurrency(Math.abs(filteredNet))}`;
+  const filteredSummaryText = DESIGN_SYSTEM_UI.FILTERED_SUMMARY.replace(
+    "{count}",
+    String(rows.length),
+  ).replace("{net}", filteredNetLabel);
+
+  const summarySectionEyebrow = (
+    <Stack
+      direction="row"
+      alignItems="center"
+      justifyContent="space-between"
+      spacing={2}
+      className="min-w-0 w-full gap-2"
+    >
+      <Text variant="caption" color="muted" className="min-w-0 flex-1 truncate text-sm leading-snug">
+        {periodLabel}
+      </Text>
+      <Text
+        variant="amount"
+        role="status"
+        color="muted"
+        className="shrink-0 whitespace-nowrap !text-xs sm:!text-sm"
+      >
+        {filteredSummaryText}
+      </Text>
+    </Stack>
+  );
+
+  const periodHint = isGlobalSearch ? UI_TEXT.SEARCHING_ALL_TRANSACTIONS : UI_TEXT.THIS_PERIOD;
+
+  const toggleListCalendar = () =>
+    handleViewType(viewType === VIEW_TYPES.LIST ? VIEW_TYPES.CALENDAR : VIEW_TYPES.LIST);
 
   return (
-    <div className={cn(PAGE_LAYOUT.SCREEN_ROOT_CLASS, "space-y-4 md:space-y-6")}>
-      {/* Desktop ledger header */}
-      <div className="hidden items-start justify-between gap-4 md:flex">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-semibold tracking-tight text-brand-deep lg:text-display">
-            {UI_TEXT.TRANSACTIONS} {DESIGN_SYSTEM_UI.DESKTOP_LEDGER}
-          </h1>
-          <p className="mt-1 text-sm text-on-surface-variant md:text-base">{UI_TEXT.VIEW_AND_MANAGE_TRANSACTIONS}</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <PeriodPicker allowRange variant="chip" align="right" />
-          <Link
-            href={APP_ROUTES.transactionsImport}
-            className="inline-flex h-11 items-center gap-2 rounded-lg border border-outline-variant/60 bg-card px-4 text-sm font-medium text-brand-deep transition duration-fast ease-standard hover:bg-surface-low"
-          >
-            <CloudUploadIcon className="h-4 w-4" />
-            {UI_TEXT.IMPORT_BANK_STATEMENT}
-          </Link>
-          <Button size="md" onClick={openAdd} leftIcon={<AddIcon className="h-4 w-4" />}>
-            {UI_TEXT.ADD_TRANSACTION}
-          </Button>
-        </div>
-      </div>
-
-      {/* Row 1: List/Calendar toggle · period shift · search */}
-      <header className="flex items-center gap-2">
-        <MobileShellMenuButton />
-        <button
-          type="button"
-          onClick={() => handleViewType(viewType === VIEW_TYPES.LIST ? VIEW_TYPES.CALENDAR : VIEW_TYPES.LIST)}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-surface-low text-brand-deep ring-1 ring-outline-variant/60 transition hover:bg-primary-soft hover:text-primary-main"
-          aria-label={
-            viewType === VIEW_TYPES.LIST ? VIEW_TYPE_LABELS[VIEW_TYPES.CALENDAR] : VIEW_TYPE_LABELS[VIEW_TYPES.LIST]
-          }
-        >
-          {viewType === VIEW_TYPES.LIST ? (
-            <CalendarTodayIcon className="h-5 w-5" />
-          ) : (
-            <ListAltIcon className="h-5 w-5" />
-          )}
-        </button>
-
-        <div className="flex min-w-0 flex-1 items-center justify-center">
-          {canShiftPeriod ? (
-            <PeriodShiftPill
-              label={periodLabel}
-              canShift={canShiftPeriod}
-              onPrev={() => shiftPeriod(-1)}
-              onNext={() => shiftPeriod(1)}
-              prevLabel={shiftPrevLabel}
-              nextLabel={shiftNextLabel}
-              className="min-w-0"
-            />
-          ) : (
-            <span className="inline-flex min-h-11 items-center truncate rounded-full border border-outline-variant/60 bg-card px-3 py-2 text-xs font-medium text-on-surface-variant">
-              {periodLabel}
-            </span>
-          )}
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setSearchOpen((v) => !v)}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-surface-low text-brand-deep ring-1 ring-outline-variant/60 transition hover:bg-primary-soft hover:text-primary-main"
-          aria-label={UI_TEXT.SEARCH_LABEL}
-          aria-pressed={searchOpen}
-        >
-          <SearchIcon className="h-5 w-5" />
-        </button>
-        <AskBudgetyTrigger compact className="md:hidden" />
-      </header>
-
-      {searchOpen && (
-        <div className="motion-disclosure-in space-y-2">
-          <div className="relative">
-            <SearchIcon
-              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-on-surface-variant"
-              aria-hidden
-            />
-            <input
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                  e.preventDefault();
-                  if (searchInput) {
-                    setSearchInput("");
-                    dispatch(setSearchQuery(""));
-                  } else {
-                    setSearchOpen(false);
-                  }
-                }
-              }}
-              placeholder={UI_TEXT.SEARCH_PLACEHOLDER}
-              aria-label={UI_TEXT.SEARCH_LABEL}
-              className="min-h-11 w-full rounded-2xl border border-outline-variant/60 bg-card pl-10 pr-10 py-2.5 text-base shadow-sm focus:border-primary-main focus:outline-none focus:ring-2 focus:ring-primary-main/20 md:text-sm"
-              autoFocus
-            />
-            {searchInput ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchInput("");
-                  dispatch(setSearchQuery(""));
-                }}
-                aria-label={UI_TEXT.CLEAR_SEARCH}
-                className="absolute right-1.5 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-on-surface-variant transition-colors hover:bg-surface-low hover:text-brand-deep"
-              >
-                <CloseIcon className="h-4 w-4" />
-              </button>
-            ) : null}
-          </div>
-          {isGlobalSearch ? (
-            <span className="inline-flex min-h-8 items-center rounded-full bg-primary-soft px-3 py-1 text-xs font-semibold text-primary-main">
-              {UI_TEXT.SEARCHING_ALL_TRANSACTIONS}
-            </span>
-          ) : null}
-        </div>
-      )}
-
-      {/* Type pills — always visible */}
-      <FilterPills
-        ariaLabel={UI_TEXT.TRANSACTIONS}
-        value={typeFilter}
-        onChange={handleTypeFilter}
-        options={[
-          { value: "all", label: UI_TEXT.ALL, tone: "brand" },
-          { value: "income", label: UI_TEXT.INCOME, tone: "income" },
-          { value: "expense", label: UI_TEXT.EXPENSE, tone: "expense" },
-          { value: "transfer", label: UI_TEXT.TRANSFER, tone: "brand" },
-          { value: "card", label: UI_TEXT.CREDIT_CARD, tone: "brand" },
-        ]}
+    <PageShell>
+      <TransactionsScreenToolbar
+        canShiftPeriod={canShiftPeriod}
+        periodLabel={periodLabel}
+        onShiftPeriod={shiftPeriod}
+        shiftPrevLabel={shiftPrevLabel}
+        shiftNextLabel={shiftNextLabel}
+        viewType={viewType}
+        onToggleListCalendar={toggleListCalendar}
+        searchOpen={searchOpen}
+        onToggleSearch={() => setSearchOpen((v) => !v)}
+        onAddTransaction={openAdd}
       />
 
-      {/* Mobile: collapsible category / active filters; desktop always expanded */}
-      <div className="space-y-3">
-        <button
-          type="button"
-          className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-outline-variant/60 bg-card px-3 text-sm font-semibold text-brand-deep md:hidden"
-          aria-expanded={filtersOpen}
-          onClick={() => setFiltersOpen((v) => !v)}
-        >
-          <span className="inline-flex items-center gap-2">
-            <FilterListIcon className="h-4 w-4 text-primary-main" aria-hidden />
-            {DESIGN_SYSTEM_UI.FILTERS_TOGGLE}
-            {hasActiveFilters ? (
-              <span className="rounded-full bg-primary-soft px-2 py-0.5 text-[10px] font-bold text-primary-main">
-                {[typeLabel, selectedCategory, isGlobalSearch ? UI_TEXT.SEARCH_LABEL : null]
-                  .filter(Boolean)
-                  .length}
-              </span>
-            ) : null}
-          </span>
-          <ExpandMoreIcon
-            className={`h-5 w-5 text-on-surface-variant transition-transform duration-fast ease-standard ${filtersOpen ? "rotate-180" : ""}`}
-            aria-hidden
-          />
-          <span className="sr-only">
-            {filtersOpen ? DESIGN_SYSTEM_UI.FILTERS_HIDE : DESIGN_SYSTEM_UI.FILTERS_SHOW}
-          </span>
-        </button>
-
-        <div className={`${filtersOpen ? "block" : "hidden"} space-y-3 md:block`}>
-          {hasActiveFilters ? (
-            <div className="flex flex-wrap items-center gap-1.5" aria-label={UI_TEXT.ACTIVE_FILTERS_LABEL}>
-              {typeLabel ? (
-                <span className="inline-flex min-h-11 items-center rounded-full bg-surface-container px-3 py-1 text-xs font-semibold text-brand-deep">
-                  {typeLabel}
-                </span>
-              ) : null}
-              {selectedCategory ? (
-                <button
-                  type="button"
-                  onClick={() => handleSelectCategory(null)}
-                  className="inline-flex min-h-11 items-center gap-1 rounded-full bg-primary-soft px-3 py-1 text-xs font-semibold text-primary-main"
-                >
-                  {selectedCategory}
-                  <CloseIcon className="h-3 w-3" aria-hidden />
-                  <span className="sr-only">{UI_TEXT.CLEAR_FILTER}</span>
-                </button>
-              ) : null}
-              {isGlobalSearch ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearchInput("");
-                    dispatch(setSearchQuery(""));
+      <Section enter enterDelay={1}>
+        <MobileOnly>
+          <Text variant="title" component="h1" id="transactions-filters-heading">
+            {UI_TEXT.TRANSACTIONS}
+          </Text>
+        </MobileOnly>
+        <Stack spacing={{ xs: 2, md: 2.5 }} fullWidth>
+          {searchOpen ? (
+            <Stack spacing={1} className="motion-disclosure-in" fullWidth>
+              <Box className="relative">
+                <SearchIcon
+                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-on-surface-variant"
+                  aria-hidden
+                />
+                <Box
+                  component="input"
+                  value={searchInput}
+                  onChange={(e: ChangeEvent<HTMLInputElement>) => setSearchInput(e.target.value)}
+                  onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
+                    if (e.key === "Escape") {
+                      e.preventDefault();
+                      if (searchInput) {
+                        setSearchInput("");
+                        dispatch(setSearchQuery(""));
+                      } else {
+                        setSearchOpen(false);
+                      }
+                    }
                   }}
-                  className="inline-flex min-h-11 items-center gap-1 rounded-full bg-primary-soft px-3 py-1 text-xs font-semibold text-primary-main"
-                >
-                  {UI_TEXT.SEARCH_LABEL}
-                  <CloseIcon className="h-3 w-3" aria-hidden />
-                  <span className="sr-only">{UI_TEXT.CLEAR_SEARCH}</span>
-                </button>
+                  placeholder={UI_TEXT.SEARCH_PLACEHOLDER}
+                  aria-label={UI_TEXT.SEARCH_LABEL}
+                  className={cn(
+                    "min-h-11 w-full rounded-2xl border border-outline-variant/60 bg-card pl-10 pr-10 py-2.5 text-base shadow-sm",
+                    "focus:border-primary-main focus:outline-none focus:ring-2 focus:ring-primary-main/20 md:text-sm",
+                  )}
+                  autoFocus
+                />
+                {searchInput ? (
+                  <IconButton
+                    type="button"
+                    touchTarget={false}
+                    onClick={() => {
+                      setSearchInput("");
+                      dispatch(setSearchQuery(""));
+                    }}
+                    aria-label={UI_TEXT.CLEAR_SEARCH}
+                    className="absolute right-1 top-1/2 h-9 w-9 -translate-y-1/2 text-on-surface-variant hover:bg-surface-low"
+                  >
+                    <CloseIcon className="h-4 w-4" />
+                  </IconButton>
+                ) : null}
+              </Box>
+              {isGlobalSearch ? (
+                <Chip as="span" tone="brand" size="md">
+                  {UI_TEXT.SEARCHING_ALL_TRANSACTIONS}
+                </Chip>
               ) : null}
-              <button
-                type="button"
-                onClick={clearAllFilters}
-                className="inline-flex min-h-11 items-center text-xs font-semibold text-primary-main underline-offset-2 hover:underline"
-              >
-                {UI_TEXT.CLEAR_ALL_FILTERS}
-              </button>
-            </div>
+            </Stack>
           ) : null}
 
-          <SpendSummaryBar
-            total={spendBarTotal}
-            segments={spendSegments}
-            formatCurrency={formatCurrency}
-            title={spendBarTitle}
-            selectedCategory={selectedCategory}
-            onSelectCategory={handleSelectCategory}
-            variant="plain"
-          />
-        </div>
-      </div>
+          <TransactionsTypeFilterTabs value={typeFilter} onChange={handleTypeFilter} />
 
-      {/* Mobile import CTA */}
-      <div className="flex flex-wrap gap-2 md:hidden">
-        <Link
-          href={APP_ROUTES.transactionsImport}
-          className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-primary-soft bg-card px-3 text-sm font-medium text-brand-deep"
-        >
-          <CloudUploadIcon className="h-4 w-4" />
-          {UI_TEXT.IMPORT_BANK_STATEMENT}
-        </Link>
-        <Button size="md" onClick={openAdd}>
-          {UI_TEXT.ADD_TRANSACTION}
-        </Button>
-      </div>
+          <MobileOnly>
+            <SurfaceCard dense interactive={false} disableContentPadding className="overflow-hidden">
+              <button
+                type="button"
+                className={cn(
+                  "flex min-h-11 w-full items-center justify-between gap-2 px-3 text-sm font-semibold text-brand-deep",
+                  RESPONSIVE.TOUCH_TARGET_CLASS,
+                )}
+                aria-expanded={filtersOpen}
+                onClick={() => setFiltersOpen((v) => !v)}
+              >
+                <span className="inline-flex items-center gap-2">
+                  <FilterListIcon className="h-4 w-4 text-primary-main" aria-hidden />
+                  {DESIGN_SYSTEM_UI.FILTERS_TOGGLE}
+                  {hasActiveFilters ? (
+                    <Chip as="span" size="sm" tone="brand">
+                      {[typeLabel, selectedCategory, isGlobalSearch ? UI_TEXT.SEARCH_LABEL : null]
+                        .filter(Boolean)
+                        .length}
+                    </Chip>
+                  ) : null}
+                </span>
+                <ExpandMoreIcon
+                  className={cn(
+                    "h-5 w-5 text-on-surface-variant transition-transform duration-fast ease-standard",
+                    filtersOpen && "rotate-180",
+                  )}
+                  aria-hidden
+                />
+                <span className="sr-only">
+                  {filtersOpen ? DESIGN_SYSTEM_UI.FILTERS_HIDE : DESIGN_SYSTEM_UI.FILTERS_SHOW}
+                </span>
+              </button>
+            </SurfaceCard>
+          </MobileOnly>
 
-      {/* Large-phone summary strip (Pro Max widths); desktop strip from md */}
-      <div className="hidden flex-col gap-2 phone-lg:flex md:hidden">
-        <div className="grid grid-cols-2 gap-3">
-          <StatCard
-            label={UI_TEXT.TOTAL_SPEND}
-            value={`${CURRENCY_SYMBOL}${formatCurrency(totalExpense)}`}
-            tone="expense"
-            icon={<TrendingUpIcon className="h-5 w-5" />}
-          />
-          <StatCard
-            label={UI_TEXT.TOTAL_INCOME_LABEL}
-            value={`${CURRENCY_SYMBOL}${formatCurrency(totalIncome)}`}
-            tone="income"
-            icon={<TrendingUpIcon className="h-5 w-5" />}
-          />
-        </div>
-        <p
-          role="status"
-          className="text-center text-xs font-medium tabular-nums text-on-surface-variant"
-        >
-          {DESIGN_SYSTEM_UI.FILTERED_SUMMARY.replace("{count}", String(rows.length)).replace(
-            "{net}",
-            filteredNetLabel,
-          )}
-        </p>
-      </div>
+          <Box className={cn(filtersOpen ? "block" : "hidden", "md:block")}>
+            <Stack spacing={2} fullWidth>
+              {hasActiveFilters ? (
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  flexWrap="wrap"
+                  className="gap-y-1"
+                  aria-label={UI_TEXT.ACTIVE_FILTERS_LABEL}
+                >
+                  {typeLabel ? (
+                    <Chip as="span" size="md" tone="neutral" className="min-h-11">
+                      {typeLabel}
+                    </Chip>
+                  ) : null}
+                  {selectedCategory ? (
+                    <Chip
+                      size="md"
+                      tone="brand"
+                      className="min-h-11"
+                      onClick={() => handleSelectCategory(null)}
+                      leftIcon={<CloseIcon className="h-3 w-3" aria-hidden />}
+                    >
+                      {selectedCategory}
+                      <span className="sr-only">{UI_TEXT.CLEAR_FILTER}</span>
+                    </Chip>
+                  ) : null}
+                  {isGlobalSearch ? (
+                    <Chip
+                      size="md"
+                      tone="brand"
+                      className="min-h-11"
+                      onClick={() => {
+                        setSearchInput("");
+                        dispatch(setSearchQuery(""));
+                      }}
+                      leftIcon={<CloseIcon className="h-3 w-3" aria-hidden />}
+                    >
+                      {UI_TEXT.SEARCH_LABEL}
+                      <span className="sr-only">{UI_TEXT.CLEAR_SEARCH}</span>
+                    </Chip>
+                  ) : null}
+                  <Button type="button" variant="ghost" size="sm" onClick={clearAllFilters}>
+                    {UI_TEXT.CLEAR_ALL_FILTERS}
+                  </Button>
+                </Stack>
+              ) : null}
 
-      <div className="hidden gap-4 md:grid md:grid-cols-3">
-        <StatCard
-          label={`${UI_TEXT.TOTAL_SPEND}`}
-          value={`${CURRENCY_SYMBOL}${formatCurrency(totalExpense)}`}
-          tone="expense"
-          icon={<TrendingUpIcon className="h-5 w-5" />}
-        />
-        <StatCard
-          label={UI_TEXT.TOTAL_INCOME_LABEL}
-          value={`${CURRENCY_SYMBOL}${formatCurrency(totalIncome)}`}
-          tone="income"
-          icon={<TrendingUpIcon className="h-5 w-5" />}
-        />
-        <StatCard
-          label={UI_TEXT.TRANSACTION_S}
-          value={rows.length}
-          tone="brand"
-          icon={<ReceiptLongIcon className="h-5 w-5" />}
-          hint={isGlobalSearch ? UI_TEXT.SEARCHING_ALL_TRANSACTIONS : UI_TEXT.THIS_PERIOD}
-        />
-      </div>
+              <SurfaceCard dense interactive enter enterDelay={1}>
+                <SpendSummaryBar
+                  total={spendBarTotal}
+                  segments={spendSegments}
+                  formatCurrency={formatCurrency}
+                  title={spendBarTitle}
+                  selectedCategory={selectedCategory}
+                  onSelectCategory={handleSelectCategory}
+                  variant="plain"
+                />
+              </SurfaceCard>
+            </Stack>
+          </Box>
+
+          <MobileOnly>
+            <Stack direction="row" spacing={1} flexWrap="wrap" className="gap-y-2">
+              <Button
+                size="md"
+                variant="outline"
+                onClick={() => router.push(APP_ROUTES.transactionsImport)}
+                leftIcon={<CloudUploadIcon className="h-4 w-4" />}
+              >
+                {UI_TEXT.IMPORT_BANK_STATEMENT}
+              </Button>
+              <Button size="md" onClick={openAdd} leftIcon={<AddIcon className="h-4 w-4" />}>
+                {UI_TEXT.ADD_TRANSACTION}
+              </Button>
+            </Stack>
+          </MobileOnly>
+        </Stack>
+      </Section>
+
+      <Section
+        eyebrow={summarySectionEyebrow}
+        title={DESIGN_SYSTEM_UI.SUMMARY_STRIP}
+        enter
+        enterDelay={2}
+        titleId="transactions-summary-heading"
+      >
+        <DsGrid className="w-full">
+          <DsGridItem size={{ xs: 12, sm: 6, md: 4 }} className="min-w-0">
+            <StatCard
+              className="h-full w-full min-w-0"
+              label={UI_TEXT.TOTAL_SPEND}
+              value={`${CURRENCY_SYMBOL}${formatCurrency(totalExpense)}`}
+              tone="expense"
+              icon={<TrendingDownIcon className="h-5 w-5" aria-hidden />}
+            />
+          </DsGridItem>
+          <DsGridItem size={{ xs: 12, sm: 6, md: 4 }} className="min-w-0">
+            <StatCard
+              className="h-full w-full min-w-0"
+              label={UI_TEXT.TOTAL_INCOME_LABEL}
+              value={`${CURRENCY_SYMBOL}${formatCurrency(totalIncome)}`}
+              tone="income"
+              icon={<TrendingUpIcon className="h-5 w-5" aria-hidden />}
+            />
+          </DsGridItem>
+          <DsGridItem size={{ xs: 12, md: 4 }} className="min-w-0">
+            <StatCard
+              className="h-full w-full min-w-0"
+              label={UI_TEXT.TRANSACTION_S}
+              value={rows.length}
+              tone="brand"
+              icon={<ReceiptLongIcon className="h-5 w-5" aria-hidden />}
+              hint={periodHint}
+            />
+          </DsGridItem>
+        </DsGrid>
+      </Section>
 
       {loading ? (
-        <div className="flex justify-center py-16">
-          <Spinner label={UI_TEXT.LOADING} />
-        </div>
+        <TransactionsLoadingSkeleton />
       ) : viewType === VIEW_TYPES.CALENDAR ? (
-        <TransactionCalendar
-          transactions={rows}
-          month={calMonth}
-          year={calYear}
-          onSelect={openEdit}
-          showMonthNav={needsOwnCalendarNav}
-          onMonthChange={(m, y) => {
-            setCalendarMonth(m);
-            setCalendarYear(y);
-          }}
-        />
+        <SurfaceCard enter enterDelay={2} interactive dense>
+          <TransactionCalendar
+            transactions={rows}
+            month={calMonth}
+            year={calYear}
+            onSelect={openEdit}
+            showMonthNav={needsOwnCalendarNav}
+            onMonthChange={(m, y) => {
+              setCalendarMonth(m);
+              setCalendarYear(y);
+            }}
+          />
+        </SurfaceCard>
       ) : rows.length === 0 ? (
-        <EmptyState
-          icon={<ReceiptLongIcon className="h-6 w-6" />}
-          title={
-            transactions.length > 0
-              ? UI_TEXT.NO_MATCHING_TRANSACTIONS_TITLE.replace("{period}", periodLabel)
-              : UI_TEXT.NO_TRANSACTIONS
-          }
-          description={
-            transactions.length > 0
-              ? UI_TEXT.NO_MATCHING_TRANSACTIONS_HINT
-              : UI_TEXT.VIEW_AND_MANAGE_TRANSACTIONS
-          }
-          action={
-            transactions.length > 0 ? (
+        <SurfaceCard
+          enter
+          enterDelay={2}
+          interactive={false}
+          className="!border-dashed !bg-card/80"
+          aria-label={UI_TEXT.NO_TRANSACTIONS}
+        >
+          <Stack spacing={2} alignItems="center" className="py-8 text-center">
+            <Box className="flex h-12 w-12 items-center justify-center rounded-full bg-primary-soft text-primary-main">
+              <ReceiptLongIcon className="h-6 w-6" aria-hidden />
+            </Box>
+            <Text variant="title">
+              {transactions.length > 0
+                ? UI_TEXT.NO_MATCHING_TRANSACTIONS_TITLE.replace("{period}", periodLabel)
+                : UI_TEXT.NO_TRANSACTIONS}
+            </Text>
+            <Text variant="caption" className="max-w-md">
+              {transactions.length > 0
+                ? UI_TEXT.NO_MATCHING_TRANSACTIONS_HINT
+                : UI_TEXT.VIEW_AND_MANAGE_TRANSACTIONS}
+            </Text>
+            {transactions.length > 0 ? (
               <Button onClick={clearAllFilters}>{UI_TEXT.CLEAR_ALL_FILTERS}</Button>
             ) : (
-              <div className="flex flex-wrap justify-center gap-2">
+              <Stack direction="row" spacing={1} flexWrap="wrap" justifyContent="center">
                 <Button onClick={openAdd}>{UI_TEXT.ADD_TRANSACTION}</Button>
-                <Link
-                  href={APP_ROUTES.transactionsImport}
-                  className="inline-flex h-11 items-center rounded-lg border border-outline-variant/60 bg-card px-4 text-sm font-medium text-brand-deep"
-                >
+                <Button variant="outline" onClick={() => router.push(APP_ROUTES.transactionsImport)}>
                   {UI_TEXT.IMPORT_BANK_STATEMENT}
-                </Link>
-              </div>
-            )
-          }
-        />
+                </Button>
+              </Stack>
+            )}
+          </Stack>
+        </SurfaceCard>
       ) : (
-        <>
-          {/* Mobile: grouped list */}
-          <div className="space-y-6 md:hidden">
-            {groups.map(([day, list]) => {
-              const header = formatGroupHeader(day);
-              return (
-                <TransactionGroup
-                  key={day}
-                  dayNumber={header.dayNumber}
-                  dateLabel={header.label}
-                  transactions={list}
-                  formatCurrency={formatCurrency}
-                  onSelect={openEdit}
-                />
-              );
-            })}
-          </div>
+        <Stack spacing={2} fullWidth>
+          <MobileOnly>
+            <Stack spacing={6} fullWidth>
+              {groups.map(([day, list]) => {
+                const header = formatGroupHeader(day);
+                return (
+                  <TransactionGroup
+                    key={day}
+                    dayNumber={header.dayNumber}
+                    dateLabel={header.label}
+                    transactions={list}
+                    formatCurrency={formatCurrency}
+                    onSelect={openEdit}
+                  />
+                );
+              })}
+            </Stack>
+          </MobileOnly>
 
-          {/* Desktop: TanStack ledger table + density & live summary bar */}
-          <div className="hidden space-y-2.5 md:block">
-            <div className="flex items-center justify-between gap-3">
-              <p
-                role="status"
-                aria-live="polite"
-                className="text-xs font-medium tabular-nums text-on-surface-variant"
-              >
-                {DESIGN_SYSTEM_UI.FILTERED_SUMMARY.replace("{count}", String(rows.length)).replace(
-                  "{net}",
-                  filteredNetLabel,
-                )}
-              </p>
-              <div
-                role="radiogroup"
-                aria-label={DESIGN_SYSTEM_UI.DENSITY_LABEL}
-                className="inline-flex items-center rounded-lg border border-outline-variant/60 bg-surface-low p-0.5 text-xs"
-              >
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={compactTable}
-                  onClick={() => setCompactTable(true)}
-                  className={`rounded-md px-2.5 py-1 font-medium transition-colors duration-fast ease-standard ${
-                    compactTable
-                      ? "bg-card text-brand-deep shadow-card"
-                      : "text-on-surface-variant hover:text-brand-deep"
-                  }`}
+          <DesktopOnly>
+            <Stack spacing={1.5} fullWidth>
+              <Stack direction="row" alignItems="center" justifyContent="flex-end" spacing={2} fullWidth>
+                <Stack
+                  direction="row"
+                  spacing={0.5}
+                  role="radiogroup"
+                  aria-label={DESIGN_SYSTEM_UI.DENSITY_LABEL}
+                  className="rounded-lg border border-outline-variant/60 bg-surface-low p-0.5"
                 >
-                  {DESIGN_SYSTEM_UI.DENSITY_COMPACT_LABEL}
-                </button>
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={!compactTable}
-                  onClick={() => setCompactTable(false)}
-                  className={`rounded-md px-2.5 py-1 font-medium transition-colors duration-fast ease-standard ${
-                    !compactTable
-                      ? "bg-card text-brand-deep shadow-card"
-                      : "text-on-surface-variant hover:text-brand-deep"
-                  }`}
-                >
-                  {DESIGN_SYSTEM_UI.DENSITY_COMFORTABLE_LABEL}
-                </button>
-              </div>
-            </div>
-            <TransactionsDataTable rows={rows} compact={compactTable} onRowClick={openEdit} />
-          </div>
+                  <Chip
+                    role="radio"
+                    aria-checked={compactTable}
+                    selected={compactTable}
+                    size="md"
+                    tone="neutral"
+                    onClick={() => setCompactTable(true)}
+                  >
+                    {DESIGN_SYSTEM_UI.DENSITY_COMPACT_LABEL}
+                  </Chip>
+                  <Chip
+                    role="radio"
+                    aria-checked={!compactTable}
+                    selected={!compactTable}
+                    size="md"
+                    tone="neutral"
+                    onClick={() => setCompactTable(false)}
+                  >
+                    {DESIGN_SYSTEM_UI.DENSITY_COMFORTABLE_LABEL}
+                  </Chip>
+                </Stack>
+              </Stack>
+              <SurfaceCard disableContentPadding enter enterDelay={2} interactive={false}>
+                <TransactionsDataTable rows={rows} compact={compactTable} bare onRowClick={openEdit} />
+              </SurfaceCard>
+            </Stack>
+          </DesktopOnly>
 
-          {hasMoreTransactions && (
-            <div className="flex justify-center pt-2">
+          {hasMoreTransactions ? (
+            <Box className="flex justify-center pt-1">
               <Button
                 type="button"
                 variant="outline"
@@ -678,9 +694,9 @@ export function TransactionsScreen() {
               >
                 {loadingOlder ? UI_TEXT.LOADING_OLDER_TRANSACTIONS : UI_TEXT.LOAD_OLDER_TRANSACTIONS}
               </Button>
-            </div>
-          )}
-        </>
+            </Box>
+          ) : null}
+        </Stack>
       )}
 
       <TransactionModal
@@ -691,6 +707,6 @@ export function TransactionsScreen() {
         }}
         transaction={editing}
       />
-    </div>
+    </PageShell>
   );
 }

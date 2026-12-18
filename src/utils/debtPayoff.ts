@@ -1,3 +1,7 @@
+import dayjs from "dayjs";
+
+import { DATE_FORMAT_MONTH_YEAR } from "@constants";
+
 import type { Debt, DebtStrategy } from "@/types";
 
 /**
@@ -91,7 +95,7 @@ export function debtFreeDate(months: number): Date | null {
 export function formatDebtFreeDate(months: number, infinityLabel?: string): string {
   const date = debtFreeDate(months);
   if (!date) return infinityLabel ?? "Needs a higher payment";
-  return date.toLocaleDateString("en-IN", { month: "short", year: "numeric" });
+  return dayjs(date).format(DATE_FORMAT_MONTH_YEAR);
 }
 
 /** Side-by-side comparison of snowball vs avalanche for the same extra payment. */

@@ -13,14 +13,18 @@ export interface CurrencyFormatter {
   formatCurrency: (amount: number, options?: CurrencyFormatOptions) => string;
   formatCompactCurrency: (amount: number) => string;
   formatCurrencyForChart: (value: number) => string;
-  /** Apply on amount / balance / % wrappers — `FONT_NUMERIC.CLASS` (`font-numeric`). */
+  /** KPIs, widgets, inline totals — `font-numeric`. */
   numericClassName: typeof FONT_NUMERIC.CLASS;
+  /** List / table row amounts — `font-amount`. */
+  amountClassName: typeof FONT_NUMERIC.CLASS_AMOUNT;
+  /** Hero headline balances — `text-display-balance`. */
+  displayClassName: typeof FONT_NUMERIC.CLASS_DISPLAY;
 }
 
 /**
  * Currency formatting hook (₹, en-IN). Reused across every feature so the
  * currency symbol / decimals live in one place (@constants).
- * Pair formatted strings with `numericClassName` (or `tabular-nums`) for the banking face.
+ * Pair formatted strings with `amountClassName`, `numericClassName`, or `displayClassName` for tabular Geist figures.
  */
 export const useCurrencyFormatter = (): CurrencyFormatter => {
   const formatCurrency = useMemo(
@@ -83,5 +87,7 @@ export const useCurrencyFormatter = (): CurrencyFormatter => {
     formatCompactCurrency,
     formatCurrencyForChart,
     numericClassName: FONT_NUMERIC.CLASS,
+    amountClassName: FONT_NUMERIC.CLASS_AMOUNT,
+    displayClassName: FONT_NUMERIC.CLASS_DISPLAY,
   };
 };

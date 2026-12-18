@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { GMAIL_ERROR_MESSAGES } from "@constants";
 
 import { isGoogleOAuthConfigured } from "@/lib/gmail/googleAuth";
+import { hasConfiguredStatementPdfPassword } from "@/lib/gmail/statementPdfPassword";
 import { getGmailStatus } from "@/lib/gmail/storage";
 import { requireOwnedUserId, UserAuthError } from "@/lib/userAuth";
 
@@ -18,6 +19,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       ...status,
       isConfigured: isGoogleOAuthConfigured(),
+      hasDefaultPdfPassword: hasConfiguredStatementPdfPassword(),
     });
   } catch (err) {
     if (err instanceof UserAuthError) {

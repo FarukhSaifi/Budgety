@@ -2,19 +2,38 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import Box from "@mui/material/Box";
+
 import {
   CURRENCY_SYMBOL,
   ERROR_MESSAGES,
   GOAL_QUICK_DEPOSIT_AMOUNTS,
-  PAGE_LAYOUT,
+  ICON_SYSTEM,
   PERCENTAGE_THRESHOLDS,
   RESPONSIVE,
   UI_TEXT,
 } from "@constants";
 
-import { Badge, Button, ConfirmDialog, EmptyState, PageHeader, ProgressBar, StatCard } from "@common";
+import {
+  Chip,
+  ConfirmDialog,
+  DsGrid,
+  DsGridItem,
+  EmptyState,
+  PageShell,
+  ProgressBar,
+  Section,
+  SkeletonBlock,
+  Stack,
+  SurfaceCard,
+  Text,
+} from "@ui";
 
-import { AddIcon, DeleteIcon, EditIcon, FlagIcon } from "@components/icons";
+import { IconButton } from "@ui/icons";
+
+import { DeleteIcon, EditIcon, FlagIcon } from "@components/icons";
+import { PageSectionPrimaryAddActions } from "@components/shell/PageSectionPrimaryAddActions";
+import { ShellPrimaryCtaButton } from "@components/shell/ShellPrimaryCtaButton";
 
 import { useCurrencyFormatter } from "@hooks/useCurrencyFormatter";
 import { useDateFormatter } from "@hooks/useDateFormatter";
@@ -32,6 +51,7 @@ import { GoalModal } from "./GoalModal";
 export function GoalsScreen() {
   const dispatch = useAppDispatch();
   const goals = useAppSelector((state) => state.goals.items);
+  const goalsStatus = useAppSelector((state) => state.goals.status);
   const userId = useAppSelector((state) => state.auth.user?.uid);
   const { formatCurrency, numericClassName } = useCurrencyFormatter();
   const { formatDate } = useDateFormatter();
@@ -55,6 +75,8 @@ export function GoalsScreen() {
       ),
     [goals],
   );
+
+  const overallPercent = totals.target > 0 ? (totals.saved / totals.target) * 100 : 0;
 
   useEffect(() => {
     let pulseTimeoutId: ReturnType<typeof setTimeout> | undefined;
@@ -124,180 +146,209 @@ export function GoalsScreen() {
     }
   };
 
+  const headerActions = (
+    <PageSectionPrimaryAddActions label={UI_TEXT.ADD_GOAL} onClick={openAdd} />
+  );
+
   return (
-    <div className={cn("mx-auto", PAGE_LAYOUT.MAX_WIDTH_CLASS, PAGE_LAYOUT.SECTION_GAP_CLASS)}>
-      <PageHeader
-        className="md:hidden"
+    <PageShell>
+      <Section
         title={UI_TEXT.GOALS}
-        subtitle={UI_TEXT.SAVINGS_GOALS}
-        trailing={
-          <button
-            type="button"
-            onClick={openAdd}
-            className={cn(
-              RESPONSIVE.TOUCH_TARGET_CLASS,
-              "inline-flex items-center justify-center rounded-full bg-primary-main text-white shadow-sm",
-            )}
-            aria-label={UI_TEXT.ADD_GOAL}
-          >
-            <AddIcon className="h-5 w-5" aria-hidden />
-          </button>
-        }
+        titleComponent="h1"
+        titleClassName="md:hidden"
+        eyebrow={UI_TEXT.GOALS_PAGE_SUBTITLE}
+        actions={headerActions}
+        pageToolbarHeader
+        enter
       />
 
-      <div className="hidden items-center justify-between md:flex">
-        <div>
-          <h2 className="text-lg font-bold text-brand-deep">{UI_TEXT.GOALS}</h2>
-          <p className="text-sm text-on-surface-variant">{UI_TEXT.SAVINGS_GOALS}</p>
-        </div>
-        <Button leftIcon={<AddIcon className="h-4 w-4" />} onClick={openAdd}>
-          {UI_TEXT.ADD_GOAL}
-        </Button>
-      </div>
-
-      {goals.length > 0 && (
-        <div className="grid grid-cols-1 gap-3 phone-lg:grid-cols-2 sm:grid-cols-3">
-          <StatCard label={UI_TEXT.TOTAL_GOALS} value={goals.length} tone="brand" />
-          <StatCard label={UI_TEXT.TOTAL_TARGET} value={`${CURRENCY_SYMBOL}${formatCurrency(totals.target)}`} />
-          <StatCard
-            label={UI_TEXT.TOTAL_SAVED}
-            value={`${CURRENCY_SYMBOL}${formatCurrency(totals.saved)}`}
-            tone="income"
-          />
-        </div>
-      )}
-
-      {goals.length === 0 ? (
-        <EmptyState
-          icon={<FlagIcon className="h-5 w-5" />}
-          title={UI_TEXT.NO_GOALS}
-          action={<Button onClick={openAdd}>{UI_TEXT.ADD_GOAL}</Button>}
-        />
-      ) : (
-        <div className="grid grid-cols-1 gap-3 phone-lg:grid-cols-2 xl:grid-cols-3">
-          {goals.map((g) => {
-            const percent = g.targetAmount > 0 ? (g.savedAmount / g.targetAmount) * 100 : 0;
-            const achieved = percent >= PERCENTAGE_THRESHOLDS.MAX;
-            const pulsing = pulseGoalId === g.id;
-            const pace = goalMonthlyPaceAmount(g);
-            const paceLabel =
-              pace != null
-                ? UI_TEXT.GOAL_SAVE_PACE_HINT.replace(
-                    "{amount}",
-                    `${CURRENCY_SYMBOL}${formatCurrency(pace)}`,
-                  )
-                : null;
-            const depositBusy = contributingGoalId === g.id;
-            return (
-              <div
-                key={g.id}
-                className={cn(
-                  "rounded-card border border-outline-variant/60 bg-card p-4 shadow-card",
-                  pulsing && "motion-goal-pulse",
-                )}
-              >
-                <div className="mb-3 flex items-start justify-between">
-                  <div>
-                    <p className="text-sm font-semibold text-brand-deep">{g.title}</p>
-                    <p className="text-xs text-on-surface-variant">
-                      {UI_TEXT.DUE} {formatDate(g.targetDate)}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => openEdit(g)}
-                      className={cn(
-                        RESPONSIVE.TOUCH_TARGET_CLASS,
-                        "inline-flex items-center justify-center rounded-lg text-on-surface-variant transition-colors hover:bg-surface-low hover:text-primary-main",
-                      )}
-                      aria-label={UI_TEXT.EDIT}
-                    >
-                      <EditIcon className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPendingDelete(g)}
-                      className={cn(
-                        RESPONSIVE.TOUCH_TARGET_CLASS,
-                        "inline-flex items-center justify-center rounded-lg text-on-surface-variant transition-colors hover:bg-red-50 hover:text-expense",
-                      )}
-                      aria-label={UI_TEXT.DELETE}
-                    >
-                      <DeleteIcon className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="mb-2 flex items-end justify-between">
-                  <p className={cn("text-lg font-semibold text-brand-deep", numericClassName)}>
+      {goals.length > 0 ? (
+        <Section title={UI_TEXT.TOTAL_SAVED} enter enterDelay={1}>
+          <DsGrid>
+            <DsGridItem size={{ xs: 12, sm: 4 }}>
+              <SurfaceCard dense enter enterDelay={1}>
+                <Stack spacing={0.5}>
+                  <Text variant="label">{UI_TEXT.TOTAL_GOALS}</Text>
+                  <Text variant="body" className="font-numeric !text-xl !font-bold tabular-nums md:!text-2xl">
+                    {goals.length}
+                  </Text>
+                </Stack>
+              </SurfaceCard>
+            </DsGridItem>
+            <DsGridItem size={{ xs: 12, sm: 4 }}>
+              <SurfaceCard dense enter enterDelay={2}>
+                <Stack spacing={0.5}>
+                  <Text variant="label">{UI_TEXT.TOTAL_TARGET}</Text>
+                  <Text
+                    variant="body"
+                    className={cn("font-numeric !text-xl !font-bold tabular-nums md:!text-2xl", numericClassName)}
+                  >
                     {CURRENCY_SYMBOL}
-                    {formatCurrency(g.savedAmount)}
-                  </p>
-                  <p className={cn("text-sm text-on-surface-variant", numericClassName)}>
-                    / {CURRENCY_SYMBOL}
-                    {formatCurrency(g.targetAmount)}
-                  </p>
-                </div>
+                    {formatCurrency(totals.target)}
+                  </Text>
+                </Stack>
+              </SurfaceCard>
+            </DsGridItem>
+            <DsGridItem size={{ xs: 12, sm: 4 }}>
+              <SurfaceCard dense enter enterDelay={2}>
+                <Stack spacing={0.5}>
+                  <Text variant="label">{UI_TEXT.TOTAL_SAVED}</Text>
+                  <Text
+                    variant="body"
+                    color="income"
+                    className={cn("font-numeric !text-xl !font-bold tabular-nums md:!text-2xl", numericClassName)}
+                  >
+                    {CURRENCY_SYMBOL}
+                    {formatCurrency(totals.saved)}
+                  </Text>
+                  <Text variant="caption" className={numericClassName}>
+                    {overallPercent.toFixed(0)}% {UI_TEXT.PROGRESS.toLowerCase()}
+                  </Text>
+                </Stack>
+              </SurfaceCard>
+            </DsGridItem>
+          </DsGrid>
+        </Section>
+      ) : null}
 
-                <ProgressBar value={percent} colorClassName={achieved ? "bg-income" : "bg-primary-main"} />
+      <Section enter enterDelay={2}>
+        {goalsStatus === "loading" && goals.length === 0 ? (
+          <Stack spacing={2}>
+            <SkeletonBlock minHeightClassName="min-h-[160px]" label={UI_TEXT.LOADING} />
+            <SkeletonBlock minHeightClassName="min-h-[160px]" label={UI_TEXT.LOADING} />
+          </Stack>
+        ) : goals.length === 0 ? (
+          <EmptyState
+            icon={<FlagIcon className="h-6 w-6" />}
+            title={UI_TEXT.NO_GOALS}
+            action={
+              <ShellPrimaryCtaButton label={UI_TEXT.ADD_GOAL} onClick={openAdd} />
+            }
+          />
+        ) : (
+          <DsGrid>
+            {goals.map((g, index) => {
+              const percent = g.targetAmount > 0 ? (g.savedAmount / g.targetAmount) * 100 : 0;
+              const achieved = percent >= PERCENTAGE_THRESHOLDS.MAX;
+              const pulsing = pulseGoalId === g.id;
+              const pace = goalMonthlyPaceAmount(g);
+              const paceLabel =
+                pace != null
+                  ? UI_TEXT.GOAL_SAVE_PACE_HINT.replace(
+                      "{amount}",
+                      `${CURRENCY_SYMBOL}${formatCurrency(pace)}`,
+                    )
+                  : null;
+              const depositBusy = contributingGoalId === g.id;
 
-                <div className="mt-2 flex items-center justify-between">
-                  <span className={cn("text-xs font-medium text-on-surface-variant", numericClassName)}>
-                    {UI_TEXT.PROGRESS}: {percent.toFixed(0)}%
-                  </span>
-                  {achieved && (
-                    <Badge tone="success" className={cn(pulsing && "motion-goal-pulse")}>
-                      {UI_TEXT.GOAL_COMPLETE_BADGE}
-                    </Badge>
-                  )}
-                </div>
+              return (
+                <DsGridItem key={g.id} size={{ xs: 12, sm: 6, xl: 4 }}>
+                  <SurfaceCard
+                    dense
+                    enter
+                    enterDelay={(index % 3) as 0 | 1 | 2}
+                    className={cn(pulsing && "motion-goal-pulse")}
+                  >
+                    <Stack spacing={2}>
+                      <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
+                        <Box className="min-w-0">
+                          <Text variant="body" className="!font-semibold">
+                            {g.title}
+                          </Text>
+                          <Text variant="caption">
+                            {UI_TEXT.DUE} {formatDate(g.targetDate)}
+                          </Text>
+                        </Box>
+                        <Stack direction="row" spacing={0.25}>
+                          <IconButton
+                            type="button"
+                            onClick={() => openEdit(g)}
+                            icon={EditIcon}
+                            className={cn(RESPONSIVE.TOUCH_TARGET_CLASS, ICON_SYSTEM.PRESS_CLASS)}
+                            aria-label={UI_TEXT.EDIT}
+                          />
+                          <IconButton
+                            type="button"
+                            onClick={() => setPendingDelete(g)}
+                            icon={DeleteIcon}
+                            className={cn(RESPONSIVE.TOUCH_TARGET_CLASS, ICON_SYSTEM.PRESS_CLASS)}
+                            aria-label={UI_TEXT.DELETE}
+                          />
+                        </Stack>
+                      </Stack>
 
-                {paceLabel && !achieved ? (
-                  <p className={cn("mt-2 text-xs text-on-surface-variant", numericClassName)}>{paceLabel}</p>
-                ) : null}
+                      <Stack direction="row" justifyContent="space-between" alignItems="flex-end">
+                        <Text variant="title" className={cn("tabular-nums", numericClassName)}>
+                          {CURRENCY_SYMBOL}
+                          {formatCurrency(g.savedAmount)}
+                        </Text>
+                        <Text variant="caption" className={cn("tabular-nums", numericClassName)}>
+                          / {CURRENCY_SYMBOL}
+                          {formatCurrency(g.targetAmount)}
+                        </Text>
+                      </Stack>
 
-                {!achieved ? (
-                  <div className="mt-3 border-t border-outline-variant/40 pt-3">
-                    <p className="mb-2 text-xs font-semibold text-brand-deep">{UI_TEXT.GOAL_ADD_SAVED}</p>
-                    <div className="flex flex-wrap gap-2">
-                      {GOAL_QUICK_DEPOSIT_AMOUNTS.map((amount) => (
-                        <button
-                          key={amount}
-                          type="button"
-                          disabled={depositBusy}
-                          onClick={() => quickDeposit(g, amount)}
-                          className={cn(
-                            "rounded-full border border-outline-variant/60 bg-surface-low px-3 py-1.5 text-xs font-semibold text-brand-deep transition-colors",
-                            "hover:border-primary-main/40 hover:bg-primary-soft hover:text-primary-main",
-                            "disabled:cursor-not-allowed disabled:opacity-60",
-                            numericClassName,
-                          )}
-                          aria-label={UI_TEXT.GOAL_QUICK_DEPOSIT_ARIA.replace(
-                            "{amount}",
-                            `${CURRENCY_SYMBOL}${formatCurrency(amount)}`,
-                          )}
-                        >
-                          +{CURRENCY_SYMBOL}
-                          {formatCurrency(amount)}
-                        </button>
-                      ))}
-                      <button
-                        type="button"
-                        disabled={depositBusy}
-                        onClick={() => openEdit(g)}
-                        className="rounded-full border border-dashed border-outline-variant/80 px-3 py-1.5 text-xs font-medium text-on-surface-variant hover:border-primary-main/40 hover:text-primary-main disabled:opacity-60"
-                      >
-                        {UI_TEXT.GOAL_QUICK_DEPOSIT_CUSTOM}
-                      </button>
-                    </div>
-                  </div>
-                ) : null}
-              </div>
-            );
-          })}
-        </div>
-      )}
+                      <ProgressBar
+                        value={percent}
+                        colorClassName={achieved ? "bg-income" : "bg-primary-main"}
+                      />
+
+                      <Stack direction="row" justifyContent="space-between" alignItems="center">
+                        <Text variant="caption" className={numericClassName}>
+                          {UI_TEXT.PROGRESS}: {percent.toFixed(0)}%
+                        </Text>
+                        {achieved ? (
+                          <Chip as="span" tone="success" className={cn(pulsing && "motion-goal-pulse")}>
+                            {UI_TEXT.GOAL_COMPLETE_BADGE}
+                          </Chip>
+                        ) : null}
+                      </Stack>
+
+                      {paceLabel && !achieved ? (
+                        <Text variant="caption" className={numericClassName}>
+                          {paceLabel}
+                        </Text>
+                      ) : null}
+
+                      {!achieved ? (
+                        <Stack spacing={1.5} className="border-t border-outline-variant/40 pt-3">
+                          <Text variant="label">{UI_TEXT.GOAL_ADD_SAVED}</Text>
+                          <Stack direction="row" spacing={1} flexWrap="wrap">
+                            {GOAL_QUICK_DEPOSIT_AMOUNTS.map((amount) => (
+                              <Chip
+                                key={amount}
+                                tone="neutral"
+                                disabled={depositBusy}
+                                onClick={() => quickDeposit(g, amount)}
+                                className={numericClassName}
+                                aria-label={UI_TEXT.GOAL_QUICK_DEPOSIT_ARIA.replace(
+                                  "{amount}",
+                                  `${CURRENCY_SYMBOL}${formatCurrency(amount)}`,
+                                )}
+                              >
+                                +{CURRENCY_SYMBOL}
+                                {formatCurrency(amount)}
+                              </Chip>
+                            ))}
+                            <Chip
+                              tone="neutral"
+                              disabled={depositBusy}
+                              onClick={() => openEdit(g)}
+                              className="!border-dashed"
+                            >
+                              {UI_TEXT.GOAL_QUICK_DEPOSIT_CUSTOM}
+                            </Chip>
+                          </Stack>
+                        </Stack>
+                      ) : null}
+                    </Stack>
+                  </SurfaceCard>
+                </DsGridItem>
+              );
+            })}
+          </DsGrid>
+        )}
+      </Section>
 
       <GoalModal open={modalOpen} onClose={() => setModalOpen(false)} goal={editing} />
       <ConfirmDialog
@@ -309,6 +360,6 @@ export function GoalsScreen() {
         onConfirm={confirmDelete}
         onCancel={() => setPendingDelete(null)}
       />
-    </div>
+    </PageShell>
   );
 }

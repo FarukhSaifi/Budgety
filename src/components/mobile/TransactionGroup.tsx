@@ -2,7 +2,9 @@
 
 import type { ReactNode } from "react";
 
-import { CURRENCY_SYMBOL, TRANSACTION_TYPES, UI_TEXT } from "@constants";
+import { CURRENCY_SYMBOL, FONT_NUMERIC, TRANSACTION_TYPES, UI_TEXT } from "@constants";
+
+import { Text } from "@ui";
 
 import { cn } from "@utils/cn";
 
@@ -45,26 +47,29 @@ export function TransactionGroup({
         className,
       )}
     >
-      <div className="mb-2.5 flex items-baseline justify-between gap-2 border-b border-outline-variant/40 pb-1.5">
-        <h3 className="text-xs font-bold text-on-surface-variant">
+      <div className="mb-2 flex items-center justify-between gap-2 border-b border-outline-variant/35 pb-2">
+        <Text variant="caption" component="h3" color="muted" className="min-w-0 truncate !font-medium">
           {dayNumber ? (
             <>
-              <span className="tabular-nums text-brand-deep">{dayNumber}</span> {dateLabel}
+              <span className={cn(FONT_NUMERIC.CLASS, "font-semibold text-brand-deep")}>{dayNumber}</span>{" "}
+              {dateLabel}
             </>
           ) : (
             dateLabel
           )}
-        </h3>
-        <span
+        </Text>
+        <Text
+          variant="caption"
           className={cn(
-            "shrink-0 text-xs font-semibold tabular-nums",
-            isNetPositive ? "text-income" : "text-on-surface-variant",
+            FONT_NUMERIC.CLASS_AMOUNT,
+            "shrink-0 whitespace-nowrap font-semibold",
+            isNetPositive ? "text-income" : dayNet < 0 ? "text-expense" : "text-on-surface-variant",
           )}
         >
           {dayNetLabel}
-        </span>
+        </Text>
       </div>
-      <ul className="space-y-1">
+      <ul className="flex flex-col gap-2">
         {transactions.map((t) => (
           <li key={t.id}>
             <TransactionItem

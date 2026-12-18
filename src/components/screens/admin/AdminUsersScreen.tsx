@@ -4,20 +4,23 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import dayjs from "dayjs";
 
-import { ERROR_MESSAGES, PAGE_LAYOUT, TIMEOUTS, UI_TEXT } from "@constants";
+import { DATE_FORMAT, ERROR_MESSAGES, TIMEOUTS, UI_TEXT } from "@constants";
 
 import { ADMIN_API_ROUTES, ADMIN_USER_ROLES, type AdminUserRole } from "@constants/admin";
 
+import { Badge, Button, ConfirmDialog, Field, Input, PageHeader } from "@common";
+
 import {
-  Badge,
-  Button,
-  ConfirmDialog,
+  DesktopOnly,
   EmptyState,
-  Field,
-  Input,
-  PageHeader,
-  Spinner,
-} from "@common";
+  MobileOnly,
+  PageShell,
+  Section,
+  Skeleton,
+  Stack,
+  SurfaceCard,
+  Text,
+} from "@ui";
 
 import {
   DeleteIcon,
@@ -46,7 +49,7 @@ type PendingAction =
 function formatAuthTimestamp(value: string | null): string {
   if (!value) return UI_TEXT.ADMIN_NEVER_SIGNED_IN;
   const d = dayjs(value);
-  return d.isValid() ? d.format("DD MMM YYYY") : UI_TEXT.ADMIN_NEVER_SIGNED_IN;
+  return d.isValid() ? d.format(DATE_FORMAT) : UI_TEXT.ADMIN_NEVER_SIGNED_IN;
 }
 
 function roleBadgeTone(role: AdminUserRole) {
@@ -61,6 +64,22 @@ async function readApiError(res: Response): Promise<string> {
     // ignore parse errors
   }
   return ERROR_MESSAGES.ADMIN_REQUEST_FAILED;
+}
+
+function AdminUserRowSkeleton() {
+  return (
+    <SurfaceCard dense interactive={false} aria-hidden>
+      <Stack spacing={1}>
+        <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+          <Skeleton className="!h-5 !w-36 max-w-full" variant="text" />
+          <Skeleton className="!h-5 !w-14" variant="rounded" />
+          <Skeleton className="!h-5 !w-16" variant="rounded" />
+        </Stack>
+        <Skeleton className="!h-4 !w-52 max-w-full" variant="text" />
+        <Skeleton className="!h-3 !w-64 max-w-full" variant="text" />
+      </Stack>
+    </SurfaceCard>
+  );
 }
 
 function UserCardMenu({
@@ -369,44 +388,37 @@ export function AdminUsersScreen() {
     }
   })();
 
-  return (
-    <div className={cn("mx-auto pb-4", PAGE_LAYOUT.MAX_WIDTH_CLASS, PAGE_LAYOUT.SECTION_GAP_CLASS)}>
-      <PageHeader
-        className="md:hidden"
-        title={UI_TEXT.ADMIN_USERS_TITLE}
-        subtitle={UI_TEXT.ADMIN_USERS_SUBTITLE}
-        trailing={
-          <Button
-            variant="secondary"
-            size="sm"
-            leftIcon={<RefreshIcon className="h-4 w-4" />}
-            onClick={() => void loadUsers()}
-            disabled={loading}
-            aria-label={UI_TEXT.REFRESH}
-          >
-            {UI_TEXT.REFRESH}
-          </Button>
-        }
-      />
+  const refreshAction = (
+    <Button
+      variant="secondary"
+      size="sm"
+      leftIcon={<RefreshIcon className="h-4 w-4" />}
+      onClick={() => void loadUsers()}
+      disabled={loading}
+      aria-label={UI_TEXT.REFRESH}
+    >
+      {UI_TEXT.REFRESH}
+    </Button>
+  );
 
-      <header className="hidden items-start justify-between gap-3 md:flex">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-brand-deep">
-            {UI_TEXT.ADMIN_USERS_TITLE}
-          </h1>
-          <p className="mt-1 text-sm text-on-surface-variant">{UI_TEXT.ADMIN_USERS_SUBTITLE}</p>
-        </div>
-        <Button
-          variant="secondary"
-          size="sm"
-          leftIcon={<RefreshIcon className="h-4 w-4" />}
-          onClick={() => void loadUsers()}
-          disabled={loading}
-          aria-label={UI_TEXT.REFRESH}
-        >
-          {UI_TEXT.REFRESH}
-        </Button>
-      </header>
+  return (
+    <PageShell className="pb-section">
+      <MobileOnly>
+        <PageHeader
+          title={UI_TEXT.ADMIN_USERS_TITLE}
+          subtitle={UI_TEXT.ADMIN_USERS_SUBTITLE}
+          trailing={refreshAction}
+        />
+      </MobileOnly>
+
+      <DesktopOnly>
+        <Section
+          title={UI_TEXT.ADMIN_USERS_TITLE}
+          description={UI_TEXT.ADMIN_USERS_SUBTITLE}
+          actions={refreshAction}
+          pageToolbarHeader
+        />
+      </DesktopOnly>
 
       <Field label={UI_TEXT.SEARCH_LABEL}>
         <div className="relative">
@@ -421,9 +433,18 @@ export function AdminUsersScreen() {
       </Field>
 
       {loading ? (
-        <div className="flex min-h-[30vh] items-center justify-center">
-          <Spinner label={UI_TEXT.LOADING} />
-        </div>
+        <Stack
+          spacing={1.5}
+          fullWidth
+          role="status"
+          aria-live="polite"
+          aria-busy="true"
+          aria-label={UI_TEXT.LOADING}
+        >
+          <AdminUserRowSkeleton />
+          <AdminUserRowSkeleton />
+          <AdminUserRowSkeleton />
+        </Stack>
       ) : users.length === 0 ? (
         <EmptyState
           icon={<PersonIcon className="h-6 w-6" />}
@@ -431,58 +452,65 @@ export function AdminUsersScreen() {
           description={UI_TEXT.ADMIN_USERS_EMPTY_DESCRIPTION}
         />
       ) : (
-        <ul className="space-y-3">
+        <Stack component="ul" spacing={1.5} fullWidth className="list-none p-0">
           {users.map((user) => {
             const isSelf = user.uid === currentUid;
             return (
-              <li
-                key={user.uid}
-                className={cn(
-                  "rounded-card border border-outline-variant/60 bg-card p-4 shadow-card",
-                  user.disabled && "opacity-75",
-                )}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="truncate text-sm font-semibold text-brand-deep">
-                        {user.displayName || user.email || user.uid}
-                      </p>
-                      <Badge tone={roleBadgeTone(user.role)}>
-                        {user.role === ADMIN_USER_ROLES.ADMIN
-                          ? UI_TEXT.ADMIN_ROLE_ADMIN
-                          : UI_TEXT.ADMIN_ROLE_USER}
-                      </Badge>
-                      <Badge tone={user.disabled ? "danger" : "success"}>
-                        {user.disabled
-                          ? UI_TEXT.ADMIN_STATUS_DISABLED
-                          : UI_TEXT.ADMIN_STATUS_ACTIVE}
-                      </Badge>
-                      {isSelf && <Badge tone="neutral">{UI_TEXT.ADMIN_YOU}</Badge>}
-                    </div>
-                    {user.email && (
-                      <p className="mt-1 truncate text-sm text-on-surface-variant">{user.email}</p>
-                    )}
-                    <p className="mt-2 text-xs text-on-surface-variant">
-                      {UI_TEXT.ADMIN_CREATED_AT}: {formatAuthTimestamp(user.createdAt)}
-                      {" · "}
-                      {UI_TEXT.ADMIN_LAST_SIGN_IN}: {formatAuthTimestamp(user.lastSignInAt)}
-                    </p>
-                  </div>
-                  <UserCardMenu
-                    user={user}
-                    isSelf={isSelf}
-                    onPromote={() => setPending({ type: "promote", user })}
-                    onDemote={() => setPending({ type: "demote", user })}
-                    onDisable={() => setPending({ type: "disable", user })}
-                    onEnable={() => setPending({ type: "enable", user })}
-                    onDelete={() => setPending({ type: "delete", user })}
-                  />
-                </div>
+              <li key={user.uid} className="min-w-0">
+                <SurfaceCard
+                  dense
+                  interactive={false}
+                  className={cn(user.disabled && "!opacity-75")}
+                >
+                  <Stack direction="row" spacing={1.5} alignItems="flex-start" justifyContent="space-between">
+                    <Stack spacing={1} className="min-w-0 flex-1">
+                      <Stack
+                        direction="row"
+                        spacing={0.75}
+                        flexWrap="wrap"
+                        alignItems="center"
+                      >
+                        <Text variant="body" truncate className="!font-semibold">
+                          {user.displayName || user.email || user.uid}
+                        </Text>
+                        <Badge tone={roleBadgeTone(user.role)}>
+                          {user.role === ADMIN_USER_ROLES.ADMIN
+                            ? UI_TEXT.ADMIN_ROLE_ADMIN
+                            : UI_TEXT.ADMIN_ROLE_USER}
+                        </Badge>
+                        <Badge tone={user.disabled ? "danger" : "success"}>
+                          {user.disabled
+                            ? UI_TEXT.ADMIN_STATUS_DISABLED
+                            : UI_TEXT.ADMIN_STATUS_ACTIVE}
+                        </Badge>
+                        {isSelf && <Badge tone="neutral">{UI_TEXT.ADMIN_YOU}</Badge>}
+                      </Stack>
+                      {user.email ? (
+                        <Text variant="body" color="muted" truncate>
+                          {user.email}
+                        </Text>
+                      ) : null}
+                      <Text variant="caption">
+                        {UI_TEXT.ADMIN_CREATED_AT}: {formatAuthTimestamp(user.createdAt)}
+                        {" · "}
+                        {UI_TEXT.ADMIN_LAST_SIGN_IN}: {formatAuthTimestamp(user.lastSignInAt)}
+                      </Text>
+                    </Stack>
+                    <UserCardMenu
+                      user={user}
+                      isSelf={isSelf}
+                      onPromote={() => setPending({ type: "promote", user })}
+                      onDemote={() => setPending({ type: "demote", user })}
+                      onDisable={() => setPending({ type: "disable", user })}
+                      onEnable={() => setPending({ type: "enable", user })}
+                      onDelete={() => setPending({ type: "delete", user })}
+                    />
+                  </Stack>
+                </SurfaceCard>
               </li>
             );
           })}
-        </ul>
+        </Stack>
       )}
 
       {truncated && (
@@ -516,6 +544,6 @@ export function AdminUsersScreen() {
           if (!actionLoading) setPending(null);
         }}
       />
-    </div>
+    </PageShell>
   );
 }

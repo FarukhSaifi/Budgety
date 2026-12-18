@@ -16,7 +16,7 @@ import {
 
 import { Button, ProgressPercent, Spinner } from "@common";
 
-import { BudgetyDatePicker, Chip } from "@ui";
+import { BudgetyDatePicker, Chip, Stack, SurfaceCard, Text } from "@ui";
 
 
 import {
@@ -41,7 +41,11 @@ import type { GmailSyncPanelProps } from "./GmailSyncPanel.types";
  * Manual / on-demand Gmail sync into the shared import staging table.
  * Background auto-sync lives in `useGmailAutoSync` (AppShell) so it is not duplicated here.
  */
-export function GmailSyncPanel({ onTransactionsFetched }: GmailSyncPanelProps) {
+export function GmailSyncPanel({
+  onTransactionsFetched,
+  hidePanelTitle = false,
+  hideConnectionHeader = false,
+}: GmailSyncPanelProps) {
   const userId = useAppSelector((s) => s.auth.user?.uid) || GMAIL_DEFAULTS.DEFAULT_USER_ID;
   const existingTransactions = useAppSelector((s) => s.transactions.items);
 
@@ -113,110 +117,144 @@ export function GmailSyncPanel({ onTransactionsFetched }: GmailSyncPanelProps) {
       ? DESIGN_SYSTEM_UI.CONNECTED_STATUS
       : DESIGN_SYSTEM_UI.DISCONNECTED_STATUS;
 
+  const hasSyncSurface = status.connected || syncing || Boolean(syncSummary);
+  if (hideConnectionHeader && !hasSyncSurface) {
+    return null;
+  }
+
+  const panelTitleId = "gmail-sync-panel-title";
+  const panelAriaLabel = hideConnectionHeader ? GMAIL_UI_TEXT.SYNC_ACTIONS_ARIA : undefined;
+
+  const syncActionButtons = checkingStatus ? (
+    <div className="flex min-h-11 w-full items-center justify-center gap-2 text-xs text-on-surface-variant">
+      <Spinner className="h-4 w-4" /> {GMAIL_UI_TEXT.CHECKING}
+    </div>
+  ) : status.connected ? (
+  <>
+    <Button
+      type="button"
+      variant="secondary"
+      size="md"
+      aria-expanded={showOptions}
+      aria-controls="gmail-sync-options-panel"
+      onClick={() => setShowOptions(!showOptions)}
+      className="min-h-11 flex-1 text-xs sm:flex-none"
+    >
+      {showOptions ? GMAIL_UI_TEXT.HIDE_OPTIONS : GMAIL_UI_TEXT.SHOW_OPTIONS}
+    </Button>
+    <Button
+      type="button"
+      variant="primary"
+      size="md"
+      disabled={syncing}
+      onClick={handleSync}
+      className="flex min-h-11 flex-1 items-center justify-center gap-1.5 text-xs font-medium sm:flex-none"
+    >
+      {syncing ? (
+        <>
+          <Spinner className="h-3.5 w-3.5" />
+          <span>{GMAIL_UI_TEXT.SCANNING}</span>
+        </>
+      ) : (
+        <>
+          <RefreshIcon className="h-3.5 w-3.5" />
+          <span>{GMAIL_UI_TEXT.SYNC_BUTTON}</span>
+        </>
+      )}
+    </Button>
+  </>
+  ) : (
+    <Button
+      type="button"
+      variant="primary"
+      size="md"
+      onClick={connectGmail}
+      disabled={!isConfigured}
+      className="flex min-h-11 w-full items-center justify-center gap-1.5 text-xs font-medium sm:w-auto"
+    >
+      <span>{GMAIL_UI_TEXT.CONNECT_BUTTON}</span>
+    </Button>
+  );
+
   return (
-    <div
-      className="mb-6 rounded-lg border border-outline-variant/60 bg-card p-card-pad shadow-card"
-      aria-labelledby="gmail-sync-panel-title"
+    <SurfaceCard
+      enter
+      interactive={false}
+      aria-labelledby={panelAriaLabel ? undefined : panelTitleId}
+      aria-label={panelAriaLabel}
     >
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {syncStatusLive}
         {syncProgress.visible ? ` ${syncProgress.label}` : ""}
       </div>
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div className="flex items-start gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary-main">
-            <CloudUploadIcon className="h-5 w-5" aria-hidden />
-          </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 id="gmail-sync-panel-title" className="text-base font-bold text-brand-deep">
-                {GMAIL_UI_TEXT.TITLE}
-              </h3>
-              {status.connected ? (
-                <>
-                  <Chip as="span" tone="success" size="sm">
-                    {DESIGN_SYSTEM_UI.CONNECTED_STATUS}
-                  </Chip>
-                  {status.autoSyncEnabled && (
-                    <Chip as="span" tone="info" size="sm">
-                      {GMAIL_UI_TEXT.AUTO_SYNC_ACTIVE}
-                    </Chip>
-                  )}
-                </>
-              ) : (
-                <Chip as="span" tone="neutral" size="sm">
-                  {DESIGN_SYSTEM_UI.DISCONNECTED_STATUS}
+      {hideConnectionHeader ? (
+        <>
+          <Text id={panelTitleId} variant="body" className="sr-only">
+            {GMAIL_UI_TEXT.SYNC_ACTIONS_ARIA}
+          </Text>
+          {status.connected ? (
+            <Stack spacing={2} fullWidth>
+              {status.autoSyncEnabled ? (
+                <Chip as="span" tone="info" size="sm" className="w-fit">
+                  {GMAIL_UI_TEXT.AUTO_SYNC_ACTIVE}
                 </Chip>
-              )}
+              ) : null}
+              <div className="flex w-full flex-wrap items-center gap-2">{syncActionButtons}</div>
+            </Stack>
+          ) : null}
+        </>
+      ) : (
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary-main">
+              <CloudUploadIcon className="h-5 w-5" aria-hidden />
             </div>
-            <p className="mt-0.5 text-xs text-on-surface-variant">
-              {status.connected && status.email
-                ? GMAIL_UI_TEXT.CONNECTED_SUBTITLE.replace("{email}", status.email)
-                : GMAIL_UI_TEXT.DISCONNECTED_SUBTITLE}
-            </p>
-            {status.connected && status.lastSyncAt && (
-              <p className="mt-1 text-[11px] text-on-surface-variant/80">
-                {GMAIL_UI_TEXT.LAST_SYNCED.replace("{time}", new Date(status.lastSyncAt).toLocaleString())}
-              </p>
-            )}
-          </div>
-        </div>
-
-        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-          {checkingStatus ? (
-            <div className="flex min-h-11 items-center gap-2 text-xs text-on-surface-variant">
-              <Spinner className="h-4 w-4" /> {GMAIL_UI_TEXT.CHECKING}
-            </div>
-          ) : status.connected ? (
-            <>
-              <Button
-                type="button"
-                variant="secondary"
-                size="md"
-                aria-expanded={showOptions}
-                aria-controls="gmail-sync-options-panel"
-                onClick={() => setShowOptions(!showOptions)}
-                className="min-h-11 flex-1 text-xs sm:flex-none"
-              >
-                {showOptions ? GMAIL_UI_TEXT.HIDE_OPTIONS : GMAIL_UI_TEXT.SHOW_OPTIONS}
-              </Button>
-              <Button
-                type="button"
-                variant="primary"
-                size="md"
-                disabled={syncing}
-                onClick={handleSync}
-                className="flex min-h-11 flex-1 items-center justify-center gap-1.5 text-xs font-medium sm:flex-none"
-              >
-                {syncing ? (
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                {hidePanelTitle ? (
+                  <Text id={panelTitleId} variant="body" className="sr-only">
+                    {GMAIL_UI_TEXT.SECTION_AUTOMATION}
+                  </Text>
+                ) : (
+                  <Text id={panelTitleId} variant="subtitle" component="h3">
+                    {GMAIL_UI_TEXT.TITLE}
+                  </Text>
+                )}
+                {status.connected ? (
                   <>
-                    <Spinner className="h-3.5 w-3.5" />
-                    <span>{GMAIL_UI_TEXT.SCANNING}</span>
+                    <Chip as="span" tone="success" size="sm">
+                      {DESIGN_SYSTEM_UI.CONNECTED_STATUS}
+                    </Chip>
+                    {status.autoSyncEnabled && (
+                      <Chip as="span" tone="info" size="sm">
+                        {GMAIL_UI_TEXT.AUTO_SYNC_ACTIVE}
+                      </Chip>
+                    )}
                   </>
                 ) : (
-                  <>
-                    <RefreshIcon className="h-3.5 w-3.5" />
-                    <span>{GMAIL_UI_TEXT.SYNC_BUTTON}</span>
-                  </>
+                  <Chip as="span" tone="neutral" size="sm">
+                    {DESIGN_SYSTEM_UI.DISCONNECTED_STATUS}
+                  </Chip>
                 )}
-              </Button>
-            </>
-          ) : (
-            <Button
-              type="button"
-              variant="primary"
-              size="md"
-              onClick={connectGmail}
-              disabled={!isConfigured}
-              className="flex min-h-11 w-full items-center justify-center gap-1.5 text-xs font-medium sm:w-auto"
-            >
-              <span>{GMAIL_UI_TEXT.CONNECT_BUTTON}</span>
-            </Button>
-          )}
-        </div>
-      </div>
+              </div>
+              <Text variant="caption" className="mt-0.5 block">
+                {status.connected && status.email
+                  ? GMAIL_UI_TEXT.CONNECTED_SUBTITLE.replace("{email}", status.email)
+                  : GMAIL_UI_TEXT.DISCONNECTED_SUBTITLE}
+              </Text>
+              {status.connected && status.lastSyncAt && (
+                <p className="mt-1 text-[11px] text-on-surface-variant/80">
+                  {GMAIL_UI_TEXT.LAST_SYNCED.replace("{time}", new Date(status.lastSyncAt).toLocaleString())}
+                </p>
+              )}
+            </div>
+          </div>
 
-      {!isConfigured && (
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">{syncActionButtons}</div>
+        </div>
+      )}
+
+      {!hideConnectionHeader && !isConfigured && (
         <div className="mt-3 flex items-center gap-2 rounded-md bg-warning-soft p-2.5 text-xs text-warning">
           <WarningIcon className="h-4 w-4 shrink-0" />
           <span>{gmailOAuthNotConfiguredHint()}</span>
@@ -422,15 +460,17 @@ export function GmailSyncPanel({ onTransactionsFetched }: GmailSyncPanelProps) {
             </div>
           </div>
 
-          <div className="flex justify-end pt-1">
-            <button
-              type="button"
-              onClick={disconnectGmail}
-              className="text-xs text-expense underline hover:opacity-80"
-            >
-              {GMAIL_UI_TEXT.DISCONNECT_BUTTON}
-            </button>
-          </div>
+          {!hideConnectionHeader ? (
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={disconnectGmail}
+                className="text-xs text-expense underline hover:opacity-80"
+              >
+                {GMAIL_UI_TEXT.DISCONNECT_BUTTON}
+              </button>
+            </div>
+          ) : null}
         </div>
       )}
 
@@ -507,6 +547,6 @@ export function GmailSyncPanel({ onTransactionsFetched }: GmailSyncPanelProps) {
           )}
         </div>
       )}
-    </div>
+    </SurfaceCard>
   );
 }

@@ -41,6 +41,16 @@ export interface Transaction {
   taxDeductible?: boolean;
   /** Flag for shared / split expense flows. */
   isShared?: boolean;
+  /** Card / account issuer from Gmail alerts or statements (e.g. ICICI, SBI Card). */
+  cardIssuer?: string | null;
+  /** Last four digits of the card or account mask when known. */
+  cardLast4?: string | null;
+  /** Distinguishes credit card vs debit card vs bank account. */
+  cardKind?: "credit" | "debit" | "bank" | null;
+  /** Password that unlocked the source statement PDF (imported rows only). */
+  statementPdfPassword?: string | null;
+  /** Rule id for statementPdfPassword (e.g. name4_dob_ddmm). */
+  statementPdfPasswordRule?: string | null;
 }
 
 export interface Budget {

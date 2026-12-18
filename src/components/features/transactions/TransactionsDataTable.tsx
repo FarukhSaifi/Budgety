@@ -11,7 +11,7 @@ import {
 } from "@tanstack/react-table/legacy";
 import { useVirtualizer } from "@tanstack/react-virtual";
 
-import { DATA_TABLE, DATA_TABLE_DENSITY, RESPONSIVE, UI_TEXT } from "@constants";
+import { DATA_TABLE, DATA_TABLE_DENSITY, ICON_SYSTEM, RESPONSIVE, UI_TEXT } from "@constants";
 
 import { DataTable, resolveColumnAlign } from "@components/ui/DataTable";
 
@@ -50,7 +50,7 @@ export function TransactionsDataTable({
   emptyMessage = UI_TEXT.NO_TRANSACTIONS,
 }: TransactionsDataTableProps) {
   const { formatCurrency } = useCurrencyFormatter();
-  const columns = useTransactionColumns(formatCurrency, { compact });
+  const columns = useTransactionColumns(formatCurrency, { compact: false, ledger: true });
   const [sorting, setSorting] = useState<SortingState>([{ id: "date", desc: true }]);
   const parentRef = useRef<HTMLDivElement>(null);
 
@@ -93,6 +93,7 @@ export function TransactionsDataTable({
         bare={bare}
         className={className}
         maxHeightClassName={maxHeightClassName}
+        tableClassName="min-w-[56rem]"
         onRowClick={onRowClick ? (row) => onRowClick(row.original) : undefined}
       />
     );
@@ -115,7 +116,7 @@ export function TransactionsDataTable({
       )}
     >
       <div ref={parentRef} className={cn("overflow-auto", maxHeightClassName)}>
-        <table className="w-full border-collapse text-left">
+        <table className="w-full min-w-[56rem] border-collapse text-left">
           <thead className="sticky top-0 z-10 bg-surface-low/90 text-label text-on-surface-variant backdrop-blur">
             {table.getHeaderGroups().map((headerGroup) => (
               <tr key={headerGroup.id} className="border-b border-outline-variant/60">
@@ -178,11 +179,7 @@ export function TransactionsDataTable({
                 <tr
                   key={row.id}
                   tabIndex={onRowClick ? 0 : undefined}
-                  className={cn(
-                    "bg-card transition-colors duration-fast ease-standard hover:bg-surface-low/80",
-                    onRowClick &&
-                      "cursor-pointer focus-visible:bg-surface-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-main/50",
-                  )}
+                  className={cn("bg-card", ICON_SYSTEM.ROW_CLASS, onRowClick && "cursor-pointer")}
                   onClick={onRowClick ? () => onRowClick(row.original) : undefined}
                   onKeyDown={
                     onRowClick

@@ -1,6 +1,13 @@
+"use client";
+
+import { createElement } from "react";
+
+import type { AlertColor } from "@mui/material/Alert";
 import { toast, type Id, type ToastOptions, type TypeOptions } from "react-toastify";
 
 import { TIMEOUTS, UI_TEXT } from "@constants";
+
+import { BudgetyToastContent } from "@components/ui/BudgetyToastContent";
 
 /**
  * Toast notification utility functions
@@ -17,52 +24,59 @@ function resolveToastMessage(message: unknown, fallback: string): string {
   return asString.length > 0 ? asString : fallback;
 }
 
-export const showSuccess = (message: string, options: ToastOptions = {}) => {
-  toast.success(resolveToastMessage(message, UI_TEXT.TOAST_FALLBACK_SUCCESS), {
+function fallbackForSeverity(severity: AlertColor): string {
+  switch (severity) {
+    case "success":
+      return UI_TEXT.TOAST_FALLBACK_SUCCESS;
+    case "error":
+      return UI_TEXT.TOAST_FALLBACK_ERROR;
+    case "warning":
+      return UI_TEXT.TOAST_FALLBACK_WARNING;
+    default:
+      return UI_TEXT.TOAST_FALLBACK_INFO;
+  }
+}
+
+function autoCloseForSeverity(severity: AlertColor): number {
+  switch (severity) {
+    case "error":
+      return TIMEOUTS.TOAST_ERROR;
+    case "warning":
+      return TIMEOUTS.TOAST_WARNING;
+    case "info":
+      return TIMEOUTS.TOAST_INFO;
+    default:
+      return TIMEOUTS.TOAST_SUCCESS;
+  }
+}
+
+function toastWithAlert(message: string, severity: AlertColor, options: ToastOptions = {}) {
+  const text = resolveToastMessage(message, fallbackForSeverity(severity));
+  return toast(createElement(BudgetyToastContent, { message: text, severity }), {
     position: "top-right",
-    autoClose: TIMEOUTS.TOAST_SUCCESS,
-    hideProgressBar: false,
+    autoClose: autoCloseForSeverity(severity),
+    hideProgressBar: true,
     closeOnClick: true,
     pauseOnHover: true,
-    draggable: true,
+    icon: false,
     ...options,
   });
+}
+
+export const showSuccess = (message: string, options: ToastOptions = {}) => {
+  toastWithAlert(message, "success", options);
 };
 
 export const showError = (message: string, options: ToastOptions = {}) => {
-  toast.error(resolveToastMessage(message, UI_TEXT.TOAST_FALLBACK_ERROR), {
-    position: "top-right",
-    autoClose: TIMEOUTS.TOAST_ERROR,
-    hideProgressBar: false,
-    closeOnClick: true,
-    pauseOnHover: true,
-    draggable: true,
-    ...options,
-  });
+  toastWithAlert(message, "error", options);
 };
 
 export const showWarning = (message: string, options: ToastOptions = {}) => {
-  toast.warning(resolveToastMessage(message, UI_TEXT.TOAST_FALLBACK_WARNING), {
-    position: "top-right",
-    autoClose: TIMEOUTS.TOAST_WARNING,
-    hideProgressBar: false,
-    closeOnClick: true,
-    pauseOnHover: true,
-    draggable: true,
-    ...options,
-  });
+  toastWithAlert(message, "warning", options);
 };
 
 export const showInfo = (message: string, options: ToastOptions = {}) => {
-  toast.info(resolveToastMessage(message, UI_TEXT.TOAST_FALLBACK_INFO), {
-    position: "top-right",
-    autoClose: TIMEOUTS.TOAST_INFO,
-    hideProgressBar: false,
-    closeOnClick: true,
-    pauseOnHover: true,
-    draggable: true,
-    ...options,
-  });
+  toastWithAlert(message, "info", options);
 };
 
 export const showLoading = (message: string = UI_TEXT.LOADING): Id => {
@@ -76,11 +90,16 @@ export const updateToast = (
   message: string,
   type: TypeOptions = "success",
 ) => {
+  const severity: AlertColor =
+    type === "error" ? "error" : type === "warning" ? "warning" : type === "info" ? "info" : "success";
+  const text = resolveToastMessage(message, fallbackForSeverity(severity));
   toast.update(toastId, {
-    render: resolveToastMessage(message, UI_TEXT.TOAST_FALLBACK_SUCCESS),
-    type,
+    render: createElement(BudgetyToastContent, { message: text, severity }),
+    type: "default",
     isLoading: false,
-    autoClose: TIMEOUTS.TOAST_SUCCESS,
+    autoClose: autoCloseForSeverity(severity),
+    hideProgressBar: true,
+    icon: false,
   });
 };
 

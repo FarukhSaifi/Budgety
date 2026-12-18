@@ -2,25 +2,34 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
+import Box from "@mui/material/Box";
 import { v4 as uuidv4 } from "uuid";
 
-import { PAGE_LAYOUT, PRIMARY_PAYMENT_MODES, RESPONSIVE, UI_TEXT } from "@constants";
+
+import { DS_SPACING, PRIMARY_PAYMENT_MODES, UI_TEXT } from "@constants";
+
+import { CategoryPicker, DialogConfirmPair } from "@common";
 
 import {
-  Badge,
   Button,
-  CategoryPicker,
+  Chip,
   ConfirmDialog,
-  DialogConfirmPair,
   EmptyState,
   Field,
   Input,
   Modal,
-  PageHeader,
+  PageShell,
+  Section,
   Select,
-} from "@common";
+  SkeletonBlock,
+  Stack,
+  SurfaceCard,
+  Text,
+} from "@ui";
 
 import { AddIcon, AutoAwesomeIcon, DeleteIcon, EditIcon, MoreVertIcon, PlayArrowIcon, TuneIcon } from "@components/icons";
+import { PageSectionPrimaryAddActions } from "@components/shell/PageSectionPrimaryAddActions";
+import { ShellPrimaryCtaButton } from "@components/shell/ShellPrimaryCtaButton";
 
 import { useResetOnOpen } from "@hooks/useResetOnOpen";
 import { useAppDispatch, useAppSelector } from "@store/hooks";
@@ -367,6 +376,7 @@ export function RulesScreen() {
   };
 
   const activeCount = rules.filter((r) => r.isActive).length;
+  const rulesLoading = status === "loading" && rules.length === 0;
 
   const runRules = async (rulesToRun: CategorizationRule[]) => {
     if (!userId) return;
@@ -404,102 +414,91 @@ export function RulesScreen() {
     }
   };
 
+  const headerActions = (
+    <PageSectionPrimaryAddActions label={UI_TEXT.ADD_RULE} onClick={openAdd} />
+  );
+
   return (
-    <div className={cn("mx-auto pb-4", PAGE_LAYOUT.MAX_WIDTH_CLASS, PAGE_LAYOUT.SECTION_GAP_CLASS)}>
-      <PageHeader
-        className="md:hidden"
+    <PageShell>
+      <Section
         title={UI_TEXT.RULES_TITLE}
-        subtitle={UI_TEXT.RULES_SUBTITLE}
-        trailing={
-          <button
-            type="button"
-            onClick={openAdd}
-            className={cn(
-              RESPONSIVE.TOUCH_TARGET_CLASS,
-              "inline-flex items-center justify-center rounded-full bg-primary-main text-white shadow-sm",
-            )}
-            aria-label={UI_TEXT.ADD_RULE}
-          >
-            <AddIcon className="h-5 w-5" aria-hidden />
-          </button>
-        }
+        titleComponent="h1"
+        titleClassName="md:hidden"
+        eyebrow={UI_TEXT.RULES_SUBTITLE}
+        actions={headerActions}
+        pageToolbarHeader
+        enter
       />
 
-      <header className="hidden items-start justify-between gap-3 md:flex">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-brand-deep">{UI_TEXT.RULES_TITLE}</h1>
-          <p className="mt-1 text-sm text-on-surface-variant">{UI_TEXT.RULES_SUBTITLE}</p>
-        </div>
-        <Button variant="primary" size="sm" leftIcon={<AddIcon className="h-4 w-4" />} onClick={openAdd}>
-          {UI_TEXT.ADD_RULE}
-        </Button>
-      </header>
+      {rules.length > 0 ? (
+        <SurfaceCard className="!border-primary-soft/40 !bg-primary-soft/20" enter enterDelay={1}>
+          <Stack spacing={2}>
+            <Stack direction="row" spacing={1} alignItems="flex-start">
+              <AutoAwesomeIcon className="mt-0.5 h-4 w-4 shrink-0 text-primary-main" />
+              <Box className="min-w-0">
+                <Text variant="body">
+                  <span className="font-semibold">{activeCount}</span> active{" "}
+                  {activeCount === 1 ? "rule" : "rules"} — new imports and transactions are auto-categorized.
+                </Text>
+                <Text variant="caption">{UI_TEXT.RULES_APPLY_HINT}</Text>
+              </Box>
+            </Stack>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              leftIcon={<PlayArrowIcon className="h-4 w-4" />}
+              loading={applyingRules && !runningRuleId}
+              disabled={applyingRules || activeCount === 0}
+              onClick={() => void handleApplyAllRules()}
+            >
+              {applyingRules && !runningRuleId ? UI_TEXT.APPLY_RULES_RUNNING : UI_TEXT.APPLY_RULES_TO_EXISTING}
+            </Button>
+          </Stack>
+        </SurfaceCard>
+      ) : null}
 
-      {rules.length > 0 && (
-        <div className="space-y-3 rounded-card border border-primary-soft/40 bg-primary-soft/20 px-4 py-3">
-          <div className="flex items-start gap-2">
-            <AutoAwesomeIcon className="mt-0.5 h-4 w-4 shrink-0 text-primary-main" />
-            <div className="min-w-0 space-y-1">
-              <p className="text-sm text-on-surface-variant">
-                <span className="font-semibold text-brand-deep">{activeCount}</span> active{" "}
-                {activeCount === 1 ? "rule" : "rules"} — new imports and transactions are auto-categorized.
-              </p>
-              <p className="text-xs text-on-surface-variant">{UI_TEXT.RULES_APPLY_HINT}</p>
-            </div>
-          </div>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            leftIcon={<PlayArrowIcon className="h-4 w-4" />}
-            loading={applyingRules && !runningRuleId}
-            disabled={applyingRules || activeCount === 0}
-            onClick={() => void handleApplyAllRules()}
-          >
-            {applyingRules && !runningRuleId ? UI_TEXT.APPLY_RULES_RUNNING : UI_TEXT.APPLY_RULES_TO_EXISTING}
-          </Button>
-        </div>
-      )}
-
-      <section className="space-y-3">
-        {rules.length === 0 ? (
+      <Section enter enterDelay={2}>
+        {rulesLoading ? (
+          <Stack spacing={1.5} fullWidth aria-busy="true">
+            <SkeletonBlock minHeightClassName="min-h-[120px]" label={UI_TEXT.LOADING} />
+            <SkeletonBlock minHeightClassName="min-h-[120px]" label={UI_TEXT.LOADING} />
+          </Stack>
+        ) : rules.length === 0 ? (
           <EmptyState
             icon={<TuneIcon className="h-6 w-6" />}
             title={UI_TEXT.NO_RULES}
             description={UI_TEXT.NO_RULES_HINT}
             action={
-              <Button variant="primary" size="sm" leftIcon={<AddIcon className="h-4 w-4" />} onClick={openAdd}>
-                {UI_TEXT.ADD_RULE}
-              </Button>
+              <ShellPrimaryCtaButton label={UI_TEXT.ADD_RULE} onClick={openAdd} />
             }
           />
         ) : (
-          rules.map((rule) => (
-            <RuleCard
-              key={rule.id}
-              rule={rule}
-              running={runningRuleId === rule.id}
-              applyDisabled={applyingRules}
-              onRun={() => void handleRunRule(rule)}
-              onEdit={() => openEdit(rule)}
-              onDelete={() => setPendingDelete(rule)}
-            />
-          ))
-        )}
-
-        {rules.length > 0 && (
-          <button
-            type="button"
-            onClick={openAdd}
-            className="flex w-full flex-col items-center justify-center gap-2 rounded-card border-2 border-dashed border-primary-soft bg-surface/60 px-4 py-6 text-primary-main transition-colors hover:border-primary-main/40 hover:bg-primary-soft/30"
-          >
-            <span className="flex h-9 w-9 items-center justify-center rounded-full border border-primary-soft bg-card shadow-card">
+          <Stack spacing={DS_SPACING.SECTION}>
+            {rules.map((rule) => (
+              <RuleCard
+                key={rule.id}
+                rule={rule}
+                running={runningRuleId === rule.id}
+                applyDisabled={applyingRules}
+                onRun={() => void handleRunRule(rule)}
+                onEdit={() => openEdit(rule)}
+                onDelete={() => setPendingDelete(rule)}
+              />
+            ))}
+            <button
+              type="button"
+              onClick={openAdd}
+              className="flex w-full flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-primary-soft bg-surface/60 px-4 py-6 text-primary-main transition-colors hover:border-primary-main/40 hover:bg-primary-soft/30"
+            >
               <AddIcon className="h-4 w-4" />
-            </span>
-            <span className="text-sm font-semibold">{UI_TEXT.ADD_RULE}</span>
-          </button>
+              <Text variant="body" className="!font-semibold !text-primary-main">
+                {UI_TEXT.ADD_RULE}
+              </Text>
+            </button>
+          </Stack>
         )}
-      </section>
+      </Section>
 
       <RuleModal open={modalOpen} onClose={() => setModalOpen(false)} rule={editing} />
 
@@ -512,7 +511,7 @@ export function RulesScreen() {
         onConfirm={confirmDelete}
         onCancel={() => setPendingDelete(null)}
       />
-    </div>
+    </PageShell>
   );
 }
 
@@ -544,11 +543,10 @@ function RuleCard({
   const canRun = rule.isActive && !applyDisabled;
 
   return (
-    <article
-      className={cn(
-        "rounded-card border bg-card p-4 shadow-card",
-        rule.isActive ? "border-outline-variant/60" : "border-outline-variant/30 opacity-60",
-      )}
+    <SurfaceCard
+      dense
+      enter
+      className={cn(!rule.isActive && "!opacity-60")}
     >
       <div className="mb-2 flex items-start justify-between gap-2">
         <div className="flex min-w-0 items-center gap-3">
@@ -556,16 +554,24 @@ function RuleCard({
             <TuneIcon className="h-5 w-5" />
           </span>
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-brand-deep">{rule.name}</p>
-            <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-              <Badge tone={rule.isActive ? "success" : "neutral"}>
+            <Text variant="body" truncate className="!font-semibold">
+              {rule.name}
+            </Text>
+            <Stack direction="row" spacing={0.75} flexWrap="wrap" className="mt-0.5">
+              <Chip as="span" tone={rule.isActive ? "success" : "neutral"} size="sm">
                 {rule.isActive ? UI_TEXT.RULE_IS_ACTIVE : UI_TEXT.RULE_INACTIVE}
-              </Badge>
-              {rule.transactionType && rule.transactionType !== "any" && (
-                <Badge tone="info">{typeLabels[rule.transactionType]}</Badge>
-              )}
-              {rule.paymentMode ? <Badge tone="neutral">{rule.paymentMode}</Badge> : null}
-            </div>
+              </Chip>
+              {rule.transactionType && rule.transactionType !== "any" ? (
+                <Chip as="span" tone="info" size="sm">
+                  {typeLabels[rule.transactionType]}
+                </Chip>
+              ) : null}
+              {rule.paymentMode ? (
+                <Chip as="span" tone="neutral" size="sm">
+                  {rule.paymentMode}
+                </Chip>
+              ) : null}
+            </Stack>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -589,20 +595,28 @@ function RuleCard({
         </div>
       </div>
 
-      <div className="mt-3 rounded-xl bg-surface-low/70 px-3.5 py-2.5 text-sm">
-        <span className="text-on-surface-variant">
-          {needles.length > 1 ? UI_TEXT.RULE_PREVIEW_CONTAINS_ANY : UI_TEXT.RULE_PREVIEW_CONTAINS}{" "}
-        </span>
-        <span className="font-mono font-semibold text-primary-main">{formatNeedlesPreview(needles)}</span>
-        <span className="text-on-surface-variant"> {UI_TEXT.RULE_PREVIEW_THEN} </span>
-        <span className="font-semibold text-brand-deep">{rule.category}</span>
-        {rule.paymentMode ? (
-          <>
-            <span className="text-on-surface-variant"> {UI_TEXT.RULE_PREVIEW_AND_MODE} </span>
-            <span className="font-semibold text-brand-deep">{rule.paymentMode}</span>
-          </>
-        ) : null}
+      <div className="mt-3 rounded-xl bg-surface-low/70 px-3.5 py-2.5">
+        <Text variant="body" component="p">
+          <Text variant="body" component="span" color="muted">
+            {needles.length > 1 ? UI_TEXT.RULE_PREVIEW_CONTAINS_ANY : UI_TEXT.RULE_PREVIEW_CONTAINS}{" "}
+          </Text>
+          <span className="font-mono font-semibold text-primary-main">{formatNeedlesPreview(needles)}</span>
+          <Text variant="body" component="span" color="muted">
+            {" "}
+            {UI_TEXT.RULE_PREVIEW_THEN}{" "}
+          </Text>
+          <span className="font-semibold text-brand-deep">{rule.category}</span>
+          {rule.paymentMode ? (
+            <>
+              <Text variant="body" component="span" color="muted">
+                {" "}
+                {UI_TEXT.RULE_PREVIEW_AND_MODE}{" "}
+              </Text>
+              <span className="font-semibold text-brand-deep">{rule.paymentMode}</span>
+            </>
+          ) : null}
+        </Text>
       </div>
-    </article>
+    </SurfaceCard>
   );
 }

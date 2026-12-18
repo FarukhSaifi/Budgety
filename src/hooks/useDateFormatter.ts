@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import {
   DATE_FORMAT,
   DATE_FORMAT_LONG,
-  DATE_FORMAT_MONTH_DAY,
+  DATE_FORMAT_MONTH_YEAR_LONG,
 } from "@constants";
 
 import { parseDate, toStorageDate as toStorageDateUtil } from "@utils/dateUtils";
@@ -16,7 +16,7 @@ export type DateFormatType =
   | "monthDay";
 
 /**
- * Format a date string for display. Accepts ISO, YYYY-MM-DD, or DD-MM-YYYY.
+ * Format a date string for display. Accepts ISO, YYYY-MM-DD, DD-MMM-YYYY, or legacy DD-MM-YYYY.
  */
 export function formatForDisplay(
   dateString: string | null | undefined,
@@ -25,9 +25,9 @@ export function formatForDisplay(
   const d = parseDate(dateString);
   if (!d) return "";
   if (formatType === "long") return d.format(DATE_FORMAT_LONG);
-  if (formatType === "numeric") return d.format("DD/MM/YYYY");
-  if (formatType === "monthYear") return d.format("MMMM YYYY");
-  if (formatType === "monthDay") return d.format(DATE_FORMAT_MONTH_DAY);
+  if (formatType === "numeric") return d.format(DATE_FORMAT);
+  if (formatType === "monthYear") return d.format(DATE_FORMAT_MONTH_YEAR_LONG);
+  if (formatType === "monthDay") return d.format(DATE_FORMAT);
   return d.format(DATE_FORMAT);
 }
 

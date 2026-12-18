@@ -58,16 +58,22 @@ export function UserMenu() {
         aria-expanded={open}
         aria-haspopup="menu"
         className={cn(
-          "inline-flex items-center justify-center overflow-hidden rounded-full bg-primary-soft text-sm font-semibold text-primary-main transition-transform duration-fast ease-standard active:scale-95",
+          "inline-flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary-soft text-sm font-semibold text-primary-main ring-1 ring-outline-variant/50 transition-transform duration-fast ease-standard active:scale-95",
           RESPONSIVE.TOUCH_TARGET_CLASS,
+          "min-h-9 min-w-9",
         )}
         aria-label={displayName}
       >
         {user.photoURL ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={user.photoURL} alt={displayName} className="h-full w-full object-cover" />
+          <img
+            src={user.photoURL}
+            alt=""
+            className="h-full w-full object-cover"
+            referrerPolicy="no-referrer"
+          />
         ) : (
-          initial
+          <span aria-hidden>{initial}</span>
         )}
       </button>
 

@@ -101,6 +101,15 @@ export function mapTransactionDoc(id: string, data: DocumentData): Transaction {
     imported: Boolean(data.imported),
     taxDeductible: Boolean(data.taxDeductible),
     isShared: Boolean(data.isShared),
+    cardIssuer: data.cardIssuer != null ? String(data.cardIssuer) : null,
+    cardLast4: data.cardLast4 != null ? String(data.cardLast4) : null,
+    cardKind:
+      data.cardKind === "credit" || data.cardKind === "debit" || data.cardKind === "bank"
+        ? data.cardKind
+        : null,
+    statementPdfPassword: data.statementPdfPassword != null ? String(data.statementPdfPassword) : null,
+    statementPdfPasswordRule:
+      data.statementPdfPasswordRule != null ? String(data.statementPdfPasswordRule) : null,
   };
 }
 
@@ -120,6 +129,18 @@ export function toTransactionWrite(tx: Partial<Transaction> & { userId: string }
     imported: Boolean(tx.imported),
     taxDeductible: Boolean(tx.taxDeductible),
     isShared: Boolean(tx.isShared),
+    cardIssuer: tx.cardIssuer != null && String(tx.cardIssuer).trim() ? String(tx.cardIssuer).trim() : null,
+    cardLast4: tx.cardLast4 != null && String(tx.cardLast4).trim() ? String(tx.cardLast4).trim() : null,
+    cardKind:
+      tx.cardKind === "credit" || tx.cardKind === "debit" || tx.cardKind === "bank" ? tx.cardKind : null,
+    statementPdfPassword:
+      tx.statementPdfPassword != null && String(tx.statementPdfPassword).trim()
+        ? String(tx.statementPdfPassword).trim()
+        : null,
+    statementPdfPasswordRule:
+      tx.statementPdfPasswordRule != null && String(tx.statementPdfPasswordRule).trim()
+        ? String(tx.statementPdfPasswordRule).trim()
+        : null,
   };
 }
 
@@ -602,6 +623,18 @@ export const firestoreApi = {
     if (patch.imported != null) payload.imported = Boolean(patch.imported);
     if (patch.taxDeductible != null) payload.taxDeductible = Boolean(patch.taxDeductible);
     if (patch.isShared != null) payload.isShared = Boolean(patch.isShared);
+    if (patch.cardIssuer !== undefined) {
+      payload.cardIssuer = patch.cardIssuer != null && String(patch.cardIssuer).trim() ? String(patch.cardIssuer).trim() : null;
+    }
+    if (patch.cardLast4 !== undefined) {
+      payload.cardLast4 = patch.cardLast4 != null && String(patch.cardLast4).trim() ? String(patch.cardLast4).trim() : null;
+    }
+    if (patch.cardKind !== undefined) {
+      payload.cardKind =
+        patch.cardKind === "credit" || patch.cardKind === "debit" || patch.cardKind === "bank"
+          ? patch.cardKind
+          : null;
+    }
     const ref = doc(firestore, FIRESTORE_COLLECTIONS.TRANSACTIONS, id);
     await updateDoc(ref, payload);
     const snap = await getDoc(ref);

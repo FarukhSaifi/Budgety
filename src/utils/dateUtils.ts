@@ -26,13 +26,15 @@ export interface DateSortable {
 }
 
 /**
- * Parse date/datetime string to dayjs. Accepts ISO (2018-04-04T16:00:00.000Z), YYYY-MM-DD, or DD-MM-YYYY.
+ * Parse date/datetime string to dayjs. Accepts ISO, YYYY-MM-DD, DD-MMM-YYYY (display), or legacy DD-MM-YYYY.
  */
 export function parseDate(dateString: string | null | undefined): Dayjs | null {
   if (!dateString) return null;
   let d = dayjs(dateString);
   if (!d.isValid()) d = dayjs(dateString, DATE_FORMAT_STORAGE, true);
+  if (!d.isValid()) d = dayjs(dateString, DATE_FORMAT, true);
   if (!d.isValid()) d = dayjs(dateString, "DD-MM-YYYY", true);
+  if (!d.isValid()) d = dayjs(dateString, "DD MMM YYYY", true);
   return d.isValid() ? d : null;
 }
 
@@ -50,6 +52,12 @@ export function toStorageDate(dateString: string | null | undefined): string {
  */
 export function todayStorage(): string {
   return dayjs().format(DATE_FORMAT_STORAGE);
+}
+
+/** Calendar grid: is this day cell today in local time? (month 1–12) */
+export function isCalendarDayToday(year: number, month: number, day: number): boolean {
+  const today = dayjs();
+  return today.year() === year && today.month() + 1 === month && today.date() === day;
 }
 
 /**

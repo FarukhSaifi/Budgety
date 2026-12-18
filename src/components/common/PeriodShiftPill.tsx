@@ -1,5 +1,7 @@
 "use client";
 
+import { FONT_NUMERIC } from "@constants";
+
 import { ChevronLeftIcon, ChevronRightIcon } from "@components/icons";
 
 import { cn } from "@utils/cn";
@@ -12,7 +14,7 @@ export interface PeriodShiftPillProps {
   nextLabel: string;
   /** When false, chevrons are omitted (e.g. all-time) but the label stays. */
   canShift?: boolean;
-  size?: "sm" | "md";
+  size?: "xs" | "sm" | "md";
   className?: string;
 }
 
@@ -30,13 +32,17 @@ export function PeriodShiftPill({
   size = "md",
   className,
 }: PeriodShiftPillProps) {
-  const compact = size === "sm";
+  const isXs = size === "xs";
+  const isSm = size === "sm" || isXs;
+  const chevronBtnClass = isXs ? "h-8 w-8" : isSm ? "h-9 w-9" : "h-11 w-11";
+  const chevronIconClass = isXs ? "h-3.5 w-3.5" : isSm ? "h-4 w-4" : "h-5 w-5";
+  const sideSpacerClass = isXs ? "w-8" : isSm ? "w-9" : "w-11";
 
   return (
     <div
       className={cn(
-        "inline-flex items-center rounded-full bg-surface-low ring-1 ring-outline-variant/60",
-        compact ? "gap-0.5 p-0.5" : "gap-0.5 p-1",
+        "inline-flex max-w-full min-w-0 items-center rounded-full bg-surface-low/90 ring-1 ring-outline-variant/35",
+        isXs ? "gap-0 p-0.5" : isSm ? "gap-0.5 p-0.5" : "gap-0.5 p-1",
         className,
       )}
     >
@@ -49,23 +55,24 @@ export function PeriodShiftPill({
             "inline-flex shrink-0 items-center justify-center rounded-full text-on-surface-variant transition-colors",
             "hover:bg-primary-soft hover:text-primary-main",
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) focus-visible:ring-offset-1",
-            compact ? "h-8 w-8" : "h-11 w-11",
+            chevronBtnClass,
           )}
         >
-          <ChevronLeftIcon className={compact ? "h-4 w-4" : "h-5 w-5"} />
+          <ChevronLeftIcon className={chevronIconClass} />
         </button>
       ) : (
-        <span className={cn("shrink-0", compact ? "w-8" : "w-11")} aria-hidden />
+        <span className={cn("shrink-0", sideSpacerClass)} aria-hidden />
       )}
 
-      <p
+      <span
         className={cn(
-          "min-w-28 flex-1 text-center font-semibold text-brand-deep",
-          compact ? "px-1 text-xs" : "px-2 text-sm",
+          FONT_NUMERIC.CLASS,
+          "min-w-0 flex-1 truncate text-center font-semibold text-brand-deep",
+          isXs ? "px-0.5 text-[11px] leading-tight sm:text-xs" : isSm ? "px-1 text-xs" : "min-w-28 px-2 text-sm",
         )}
       >
         {label}
-      </p>
+      </span>
 
       {canShift ? (
         <button
@@ -76,13 +83,13 @@ export function PeriodShiftPill({
             "inline-flex shrink-0 items-center justify-center rounded-full text-on-surface-variant transition-colors",
             "hover:bg-primary-soft hover:text-primary-main",
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) focus-visible:ring-offset-1",
-            compact ? "h-8 w-8" : "h-11 w-11",
+            chevronBtnClass,
           )}
         >
-          <ChevronRightIcon className={compact ? "h-4 w-4" : "h-5 w-5"} />
+          <ChevronRightIcon className={chevronIconClass} />
         </button>
       ) : (
-        <span className={cn("shrink-0", compact ? "w-8" : "w-11")} aria-hidden />
+        <span className={cn("shrink-0", sideSpacerClass)} aria-hidden />
       )}
     </div>
   );

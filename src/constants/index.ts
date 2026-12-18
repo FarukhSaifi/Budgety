@@ -366,6 +366,7 @@ export const UI_TEXT = {
   ADD_TRANSACTION: "Add Transaction",
   ADD_GOAL: "Add Savings Goal",
   SAVINGS_GOALS: "Savings Goals",
+  GOALS_PAGE_SUBTITLE: "Save toward targets with clear progress.",
   GOAL_NAME: "Goal Name",
   GOAL_ADD_SAVED: "+ Add Saved",
   GOAL_QUICK_DEPOSIT_CUSTOM: "Custom",
@@ -529,6 +530,8 @@ export const UI_TEXT = {
   IMPORT_PDF_LOCKED_BODY:
     "This statement is encrypted. Enter the bank password (often DOB or PAN) to unlock and review transactions.",
   IMPORT_PDF_LOCKED_WAITING: "{count} locked statement(s) waiting",
+  /** Suffix after numeric count in compact unlock headers (`ImportLockedWaitingCount`). */
+  IMPORT_LOCKED_STATEMENTS_WAITING_SUFFIX: "locked statement(s) waiting",
   IMPORT_PDF_LOCKED_PROGRESS: "{unlocked} of {total} unlocked",
   IMPORT_PDF_LOCKED_PROGRESS_ARIA: "PDF unlock progress",
   IMPORT_PDF_PASSWORD_LABEL: "PDF password",
@@ -578,6 +581,9 @@ export const UI_TEXT = {
   TRANSACTION_S: "Transaction(s)",
   /** Compact calendar cell count (mobile); full word stays for a11y via aria-label. */
   CALENDAR_TX_COUNT_SHORT: "{count}",
+  /** Mobile calendar cell — activity marker only; amounts live in the day panel. */
+  CALENDAR_MOBILE_TXN_COUNT: "+{count}",
+  CALENDAR_WEEKDAYS: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
   CALENDAR_WEEKDAYS_NARROW: ["S", "M", "T", "W", "T", "F", "S"],
   DEPOSITS: "Deposits",
   WITHDRAWALS: "Withdrawals",
@@ -591,6 +597,11 @@ export const UI_TEXT = {
   IMPORT_TRANSACTIONS: "Import Transactions",
   IMPORT_TRANSACTIONS_SUBTITLE:
     "Automate from Gmail or upload a PDF/CSV/Excel statement — review, categorize, then import.",
+  IMPORT_TRANSACTIONS_SUBTITLE_MOBILE: "Sync Gmail or upload a statement, then review.",
+  IMPORT_SOURCE_TABS_ARIA: "Choose how to bring in transactions",
+  IMPORT_SOURCE_TAB_GMAIL: "Gmail",
+  IMPORT_SOURCE_TAB_UPLOAD: "Upload",
+  IMPORT_SAMPLE_CSV_ARIA: "Download sample CSV file",
   HIDE_IMPORT: "Hide Import",
   UPLOAD_CSV_EXCEL: "Upload a PDF or CSV bank statement — AI extracts and categorizes transactions",
   UPLOAD_DROP_HINT: "Drag and drop statement here",
@@ -631,22 +642,29 @@ export const UI_TEXT = {
   IMPORT_STEP_UPLOAD: "Upload Statement",
   IMPORT_STEP_REVIEW: "Review & Map",
   IMPORT_STEP_FINISH: "Finish Import",
+  IMPORT_STEP_UPLOAD_SHORT: "Upload",
+  IMPORT_STEP_REVIEW_SHORT: "Review",
+  IMPORT_STEP_FINISH_SHORT: "Finish",
   IMPORT_AUTO_MAPPING: "Auto-mapping:",
   IMPORT_AUTO_MAPPING_ACTIVE: "Active",
   IMPORT_TRANSACTIONS_FOUND: "{count} Transactions Found",
   IMPORT_STATUS_VALID: "Valid",
   IMPORT_STATUS_REVIEW: "Review",
   IMPORT_STATUS_DUPLICATE: "Duplicate",
+  IMPORT_SOURCE_CHIPS_ARIA: "Transaction source",
   IMPORT_SELECT_CATEGORY: "Select Category",
   IMPORT_MISSING_REFERENCE: "Missing reference data",
   IMPORT_AI_SUGGESTED: "AI has suggested categories for {pct}% of entries.",
   IMPORT_NEW_CATEGORIES_ADDED:
     "Added {count} new categories from this statement — they now appear when you add income or expense.",
   IMPORT_PRIVACY_TITLE: "Privacy Guaranteed",
+  IMPORT_PRIVACY_TITLE_SHORT: "Privacy",
   IMPORT_PRIVACY_BODY: "Statements are processed securely and never shared with other accounts.",
   IMPORT_AI_CAT_TITLE: "AI Categorization",
+  IMPORT_AI_CAT_TITLE_SHORT: "AI categories",
   IMPORT_AI_CAT_BODY: "Merchants are auto-mapped to categories you can edit before import.",
   IMPORT_SAFE_SYNC_TITLE: "Safe Syncing",
+  IMPORT_SAFE_SYNC_TITLE_SHORT: "Safe sync",
   IMPORT_SAFE_SYNC_BODY: "Likely duplicates are flagged and unchecked by default. Re-select any you still want to add.",
   IMPORT_EXT_CSV: ".CSV",
   IMPORT_EXT_XLSX: ".XLSX",
@@ -677,6 +695,7 @@ export const UI_TEXT = {
   TRANSACTION: "Transaction",
   ANALYTICS: "Analytics",
   ANALYTICS_AND_REPORTS: "Analytics & Reports",
+  ANALYTICS_PAGE_SUBTITLE: "Income, spending, and budget trends.",
   SEARCH_ANALYTICS: "Search analytics…",
   OVERVIEW: "Overview",
   REPORTS_TAB: "Reports",
@@ -713,12 +732,19 @@ export const UI_TEXT = {
   PROFILE: "Profile",
   TRANSFER: "Transfer",
   CREDIT_CARD: "Credit Card",
+  /** Mobile transaction type filter — fits compact SegmentedTabs row. */
+  CREDIT_CARD_SHORT: "Card",
   ALL: "All",
   OUTCOME: "Outcome",
   BUDGET: "Budget",
   TOTAL_BALANCE: "Total Balance",
   AVAILABLE_BALANCE: "Available Balance",
   THIS_PERIOD: "This Period",
+  /** Dashboard stat tiles — xs three-up row */
+  THIS_PERIOD_SHORT: "Period",
+  TOTAL_INCOME_SHORT: "Income",
+  TOTAL_EXPENSES_SHORT: "Expenses",
+  NET_BALANCE_SHORT: "Balance",
   TOTAL_SPEND: "Total Spend",
   MONTHLY_INCOME: "Monthly Income",
   MONTHLY_EXPENSE: "Monthly Expense",
@@ -741,8 +767,8 @@ export const UI_TEXT = {
   BUDGET_ITEM: "Budget Item",
   BUDGET_ALERT: "Budget Alert",
   INCOME_ANALYTICS: "Income Analytics",
-  ACCOUNT_SETTING: "Account Setting",
-  APP_SETTING: "App Setting",
+  ACCOUNT_SETTING: "Account settings",
+  APP_SETTING: "App settings",
   EDIT_PROFILE: "Edit Profile",
   SECURITY_PRIVACY: "Security & Privacy",
   NOTIFICATIONS: "Notifications",
@@ -761,6 +787,7 @@ export const UI_TEXT = {
   OTHERS: "Others",
   BILLS: "Bills",
   BILLS_AND_RECURRING: "Bills & Recurring",
+  BILLS_PAGE_SUBTITLE: "Track due dates and recurring charges.",
   GOALS: "Goals",
   ALL_TIME: "All Time",
   PREVIOUS_MONTH: "Previous month",
@@ -969,6 +996,9 @@ export const UI_TEXT = {
   NET_WORTH_KIND_OTHER: "Other",
 
   // Forecast
+  AVG_INCOME_SHORT: "Avg income",
+  AVG_SPEND_SHORT: "Avg spend",
+  AVG_NET_SHORT: "Avg net",
   CASH_FLOW_FORECAST: "Cash flow outlook",
   CASH_FLOW_FORECAST_SUBTITLE: "Calm projection from recent monthly pace — not a promise.",
   CASH_FLOW_FORECAST_HINT: "Next {months} months assume recent average income and spend.",
@@ -1438,11 +1468,16 @@ export const UI_MOTION = {
 export const CURRENCY_SYMBOL = "₹";
 
 // Date formats: accept/store ISO string (e.g. 2018-04-04T16:00:00.000Z); display short/long
-export const DATE_FORMAT = "DD-MM-YYYY";
+/** Canonical display (dayjs): dd-MMM-YYYY → e.g. 19-Dec-2026 */
+export const DATE_FORMAT = "DD-MMM-YYYY";
+/** @deprecated Use DATE_FORMAT — kept for imports that referenced month-day shorthand */
+export const DATE_FORMAT_MONTH_DAY = DATE_FORMAT;
 /** Long display: DD-MMM-YYYY HH:MM AM/PM */
 export const DATE_FORMAT_LONG = "DD-MMM-YYYY hh:mm A";
-/** Short month + day for list rows (e.g. Oct 12) */
-export const DATE_FORMAT_MONTH_DAY = "MMM D";
+/** Month + year only (period pickers, month charts) */
+export const DATE_FORMAT_MONTH_YEAR = "MMM YYYY";
+export const DATE_FORMAT_MONTH_YEAR_LONG = "MMMM YYYY";
+export const DATE_FORMAT_YEAR = "YYYY";
 /** Header “today” label, e.g. Sat, 25 July 2026 */
 export const DATE_FORMAT_HEADER_TODAY = "ddd, D MMMM YYYY";
 /** ISO 8601 date-only for DB DATE columns (YYYY-MM-DD) */
@@ -1492,6 +1527,10 @@ export const CHART_CONFIG = {
   PIE_OUTER_RADIUS: 100,
   PIE_INNER_RADIUS: 70,
   DEFAULT_CHART_HEIGHT: 300,
+  /** Shared plot area for dashboard chart pair — keeps cards aligned. */
+  DASHBOARD_PLOT_HEIGHT: 268,
+  DASHBOARD_PIE_AREA_HEIGHT: 212,
+  DASHBOARD_LEGEND_FONT_SIZE: 11,
 };
 
 // Dialog/UI Colors
@@ -1514,14 +1553,19 @@ export const DIALOG_CONFIG = {
 /** Shared Cancel / OK (primary) treatment for Modal footers and confirm dialogs. */
 export const DIALOG_ACTIONS = {
   FOOTER_CLASS:
-    "flex w-full shrink-0 flex-col border-t border-outline-variant/50 bg-surface-low/50 px-5 py-3.5 sm:py-4",
+    "flex w-full shrink-0 flex-col border-t border-outline-variant/50 bg-surface-low/50 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] sm:px-5 sm:py-4 sm:pb-4",
   END_CLASS:
     "flex w-full flex-col-reverse gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end sm:gap-3",
-  SPLIT_CLASS: "flex w-full min-w-0 items-center gap-2 sm:gap-3",
+  /** Delete (optional) on top on mobile; primary actions inline from `sm`. */
+  SPLIT_CLASS: "flex w-full min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:gap-3",
   BUTTON_TOUCH_CLASS: "min-h-11 w-full justify-center sm:w-auto",
-  CANCEL_WIDTH_CLASS: "min-w-20 sm:min-w-24",
-  PRIMARY_WIDTH_CLASS: "min-w-24 sm:min-w-28",
-  ACTION_GROUP_CLASS: "ml-auto flex w-full shrink-0 flex-col-reverse gap-2.5 sm:ml-0 sm:w-auto sm:flex-row sm:gap-3",
+  CANCEL_WIDTH_CLASS: "min-w-0 sm:min-w-24",
+  PRIMARY_WIDTH_CLASS: "min-w-0 sm:min-w-28",
+  /** Cancel + Save — 50/50 on mobile, inline on desktop. */
+  ACTION_GROUP_CLASS:
+    "grid w-full grid-cols-2 gap-2 sm:ml-auto sm:flex sm:w-auto sm:flex-row sm:gap-3",
+  DELETE_IN_SPLIT_CLASS:
+    "min-h-11 w-full justify-center border border-expense/25 bg-expense-soft/40 text-expense hover:bg-expense-soft sm:mr-auto sm:w-auto sm:border-transparent sm:bg-transparent",
 } as const;
 
 // Display Limits
@@ -1630,6 +1674,30 @@ export const PAGE_LAYOUT = {
   GRID_GAP_CLASS: "gap-4 lg:gap-gutter xl:gap-8",
 } as const;
 
+/**
+ * Design-system vertical rhythm (MUI theme units: 1 = 8px).
+ * PageShell owns page-level gaps; Section / Stack / DsGrid use SECTION for in-section rhythm.
+ * Prefer these over ad-hoc `mt-*` / `mb-*` between page siblings.
+ */
+export const DS_SPACING = {
+  /** PageShell children — section-to-section */
+  PAGE: { xs: 2, sm: 2.5, md: 3, xl: 3.5 } as const,
+  /** Section body / default Stack / DsGrid */
+  SECTION: { xs: 1.5, sm: 2, md: 2.5 } as const,
+  /** Compact lists, chip rows, icon+label */
+  INLINE: 1 as const,
+  /** Title/eyebrow stacks */
+  TIGHT: 0.5 as const,
+  /** Empty-state vertical padding (Tailwind) */
+  EMPTY_PY_CLASS: "py-8" as const,
+  /**
+   * AppShell main top padding — section rhythm, never below safe-area inset.
+   * Do not combine with `.safe-area-inset-top` (that utility replaces padding-top).
+   */
+  MAIN_PT_CLASS:
+    "pt-[max(var(--space-section),env(safe-area-inset-top,0px))] md:pt-[max(1.5rem,env(safe-area-inset-top,0px))] xl:pt-[max(2rem,env(safe-area-inset-top,0px))]" as const,
+} as const;
+
 /** Compact theme switch — TopBar icon control stays circular by design */
 export const THEME_TOGGLE = {
   ICON_BTN_CLASS:
@@ -1642,10 +1710,14 @@ export const THEME_TOGGLE = {
 export const SHELL_LAYOUT = {
   SIDEBAR_WIDTH_CLASS: "w-shell-sidebar",
   MAIN_OFFSET_CLASS: "md:ml-shell-sidebar",
+  /**
+   * Horizontal page gutters — max(token, safe-area) so notch insets never zero out gutters.
+   * Do not also apply `.safe-area-inset-x` on the same node.
+   */
   PAGE_PADDING_X_CLASS:
-    "px-margin-mobile md:px-page-x lg:px-page-x-lg xl:px-page-x-xl",
+    "pl-[max(1.25rem,env(safe-area-inset-left,0px))] pr-[max(1.25rem,env(safe-area-inset-right,0px))] md:pl-[max(var(--space-page-x),env(safe-area-inset-left,0px))] md:pr-[max(var(--space-page-x),env(safe-area-inset-right,0px))] lg:pl-[max(var(--space-page-x-lg),env(safe-area-inset-left,0px))] lg:pr-[max(var(--space-page-x-lg),env(safe-area-inset-right,0px))] xl:pl-[max(var(--space-page-x-xl),env(safe-area-inset-left,0px))] xl:pr-[max(var(--space-page-x-xl),env(safe-area-inset-right,0px))]",
   CHROME_INNER_CLASS:
-    "mx-auto w-full max-w-page px-margin-mobile md:px-page-x lg:px-page-x-lg xl:px-page-x-xl",
+    "mx-auto w-full max-w-page pl-[max(1.25rem,env(safe-area-inset-left,0px))] pr-[max(1.25rem,env(safe-area-inset-right,0px))] md:pl-[max(var(--space-page-x),env(safe-area-inset-left,0px))] md:pr-[max(var(--space-page-x),env(safe-area-inset-right,0px))] lg:pl-[max(var(--space-page-x-lg),env(safe-area-inset-left,0px))] lg:pr-[max(var(--space-page-x-lg),env(safe-area-inset-right,0px))] xl:pl-[max(var(--space-page-x-xl),env(safe-area-inset-left,0px))] xl:pr-[max(var(--space-page-x-xl),env(safe-area-inset-right,0px))]",
   TOPBAR_BLOCK_CLASS: "py-shell-y md:py-shell-y-desktop xl:py-shell-y-xl",
   /** Shell chrome below `md` — BottomNav, hamburger, mobile-only headers */
   MOBILE_CHROME_ONLY_CLASS: "max-md:block md:hidden",
@@ -1657,7 +1729,31 @@ export const SHELL_LAYOUT = {
   MOBILE_SCREEN_HEADER_CLASS:
     "hidden max-md:flex items-center justify-between gap-3",
   MOBILE_MENU_BTN_SURFACE_CLASS:
-    "shrink-0 rounded-full bg-surface-low text-brand-deep ring-1 ring-outline-variant/60 hover:bg-surface-high",
+    "shrink-0 rounded-full sm:rounded-full bg-surface-low text-brand-deep ring-1 ring-outline-variant/60 hover:bg-surface-high focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-main/40 focus-visible:ring-offset-2 focus-visible:ring-offset-surface",
+  /** Elevated primary shell CTA — TopBar, Transactions toolbar, Rules, etc. */
+  PRIMARY_CTA_BTN_CLASS:
+    "h-9 shrink-0 px-3.5 font-semibold tracking-tight shadow-elevated hover:brightness-105 active:brightness-95 ring-1 ring-inset ring-white/25 dark:ring-white/15 focus-visible:ring-offset-2 focus-visible:ring-offset-surface",
+  PRIMARY_CTA_BTN_ICON_CLASS: "h-4 w-4 shrink-0",
+  /** Desktop page toolbars — one line with Button `sm` (h-9) controls (~40px row). */
+  /** `PageSectionHeader` / `Section` page subtitle when TopBar owns the title. */
+  PAGE_SECTION_SUBTITLE_CLASS: "max-w-2xl text-sm leading-snug",
+  DESKTOP_TOOLBAR_ROW_CLASS:
+    "flex min-h-9 flex-nowrap items-center justify-between gap-x-3 gap-y-2",
+  DESKTOP_TOOLBAR_PERIOD_CLASS: "min-w-0 shrink",
+  DESKTOP_TOOLBAR_ACTIONS_CLASS: "flex shrink-0 flex-nowrap items-center gap-2",
+  DESKTOP_TOOLBAR_ICON_TRACK_CLASS:
+    "inline-flex items-center gap-0.5 rounded-full bg-surface-low/90 p-0.5 ring-1 ring-outline-variant/35",
+  DESKTOP_TOOLBAR_ICON_BTN_CLASS:
+    "h-9 w-9 shrink-0 rounded-full bg-transparent text-brand-deep hover:bg-primary-soft hover:text-primary-main",
+  DESKTOP_TOOLBAR_ICON_BTN_ACTIVE_CLASS: "bg-primary-soft/70 text-primary-main",
+  /** Mobile page toolbars (Transactions, etc.) — ~40px row, h-9 icon hit areas. */
+  MOBILE_TOOLBAR_ROW_CLASS:
+    "flex min-h-10 w-full items-center gap-1.5 sm:gap-2",
+  MOBILE_TOOLBAR_PERIOD_SLOT_CLASS:
+    "flex min-w-0 flex-1 items-center justify-center px-0.5",
+  MOBILE_TOOLBAR_ICON_BTN_CLASS:
+    "h-9 w-9 shrink-0 rounded-full bg-surface-low text-brand-deep ring-1 ring-outline-variant/60 hover:bg-primary-soft hover:text-primary-main",
+  MOBILE_PERIOD_SHIFT_PILL_CLASS: "max-w-[min(100%,11.5rem)] min-w-0",
 } as const;
 
 /**
@@ -1684,6 +1780,7 @@ export const ICON_SYSTEM = {
   TRANSITION_CLASS: "transition-colors duration-fast ease-standard",
   INTERACTIVE_BTN_CLASS: "interactive-icon-btn touch-manipulation",
   NAV_ITEM_CLASS: "interactive-nav-item touch-manipulation",
+  NAV_ITEM_ACTIVE_CLASS: "interactive-nav-item--active",
   CARD_HOVER_CLASS: "interactive-card",
   PRESS_CLASS: "interactive-press touch-manipulation",
   ROW_CLASS: "interactive-row touch-manipulation",
@@ -1692,11 +1789,27 @@ export const ICON_SYSTEM = {
 export type IconSystemSize = keyof typeof ICON_SYSTEM.SIZE_CLASS;
 export type IconSystemTone = keyof typeof ICON_SYSTEM.TONE_CLASS;
 
+export const IMPORT_MOBILE_SOURCE = {
+  GMAIL: "gmail",
+  UPLOAD: "upload",
+} as const;
+
+export type ImportMobileSource = (typeof IMPORT_MOBILE_SOURCE)[keyof typeof IMPORT_MOBILE_SOURCE];
+
 export const IMPORT_TRIAGE_FILTERS = {
   ALL: "all",
   SELECTED: "selected",
   REVIEW: "review",
   DUPLICATES: "duplicates",
+} as const;
+
+/** Active / idle classes for `@ui/SegmentedTabs` thumbs (design tokens only). */
+export const SEGMENTED_TAB_TONES = {
+  brand: "bg-card text-primary-main shadow-card ring-1 ring-primary-main/20",
+  income: "bg-income-soft text-income shadow-sm ring-1 ring-income/25",
+  expense: "bg-expense-soft text-expense shadow-sm ring-1 ring-expense/25",
+  inactive:
+    "bg-transparent text-on-surface-variant hover:bg-surface-high/45 hover:text-brand-deep",
 } as const;
 
 export const DESIGN_SYSTEM_UI = {
@@ -1712,9 +1825,15 @@ export const DESIGN_SYSTEM_UI = {
   PERIOD_RANGE_START: "Start date",
   PERIOD_RANGE_END: "End date",
   HOW_AM_I_DOING: "How am I doing this period?",
+  ANALYTICS_BOARD_KEY_METRICS: "Key metrics",
+  ANALYTICS_BOARD_PACE: "Pace & ratios",
+  ANALYTICS_BOARD_TRENDS: "Trends & comparison",
+  ANALYTICS_BOARD_COMPOSITION: "Composition & alerts",
+  ANALYTICS_FILTER_ACTIVE: "Showing results for “{query}”",
   SUMMARY_STRIP: "Period summary",
   RECENT_ACTIVITY: "Recent activity",
   DESKTOP_LEDGER: "Ledger",
+  IMPORT_STATEMENT_SHORT: "Import",
   UNTITLED_TRANSACTION: "Untitled",
   UNCATEGORIZED: "Uncategorized",
   CONNECTED_STATUS: "Connected",
@@ -1743,6 +1862,8 @@ export const DESIGN_SYSTEM_UI = {
   DENSITY_COMPACT_LABEL: "Compact",
   DENSITY_COMFORTABLE_LABEL: "Comfortable",
   FILTERED_SUMMARY: "{count} shown · Net {net}",
+  LEDGER_PAYMENT_HEADER: "Payment",
+  LEDGER_TAGS_HEADER: "Details",
   SHOW_PASSWORD: "Show password",
   HIDE_PASSWORD: "Hide password",
   IMPORT_FILTER_ALL: "All",
@@ -1755,10 +1876,22 @@ export const DESIGN_SYSTEM_UI = {
   DISMISS_SUMMARY: "Dismiss sync summary",
   IMPORTED_BADGE: "Imported",
   NET_BALANCE_EQUATION: "Income minus expenses · {period}",
+  /** Mobile hero caption — period lives in PeriodShiftPill, not duplicated here. */
+  NET_BALANCE_EQUATION_SHORT: "Income minus expenses",
+  /** In-page tab sections (Analytics, nested blocks) — quieter than page `title`. */
+  SECTION_QUIET_TITLE_CLASS:
+    "!text-sm !font-medium !normal-case !tracking-normal text-brand-deep",
   SAFE_TO_SPEND_FORMULA: "Income − spent − bills due − goal pace",
   SAFE_TO_SPEND_OVERCOMMITTED: "Overcommitted by {amount}",
+  SAFE_TO_SPEND_DAILY_PACE: "≈ {daily} / day · {daysLeft}",
+  SAFE_TO_SPEND_OVERCOMMITTED_HINT: "Review bills and budgets · {daysLeft}",
+  SAFE_TO_SPEND_END_OF_MONTH: "End of month — review upcoming bills and goals",
+  SAFE_TO_SPEND_DAYS_LEFT: "{count} days left this month",
   MONTH_PACING: "Day {elapsed} of {total} ({pct}% of month)",
   CHARTS_PREVIEW_AFTER_FIRST_TX: "Spending trends and category breakdowns appear after your first transaction or import.",
+  DASHBOARD_MONTHLY_TREND: "Monthly trend",
+  DASHBOARD_CATEGORY_BREAKDOWN: "Category breakdown",
+  CHART_TOTAL_SPENT: "Total spent",
   GETTING_STARTED_TITLE: "Getting started",
   GETTING_STARTED_DISMISS: "Dismiss checklist",
   GETTING_STARTED_STEP_ACCOUNT: "Account ready",
@@ -1773,8 +1906,14 @@ export const DESIGN_SYSTEM_UI = {
   ADD_BILL_REMINDER: "Add bill reminder",
   CREATE_FIRST_BUDGET: "Create first budget",
   ADD_RECURRING_CTA: "Add recurring",
+  CALENDAR_VIEW_SHORT: "Calendar",
   CLOSE_SHEET: "Close",
-  ADD_TRANSACTION_SHORT: "Add",
+  PROFILE_SECURITY_HINT: "PIN, biometric & privacy",
+  PROFILE_NOTIFICATIONS_HINT: "Push & email alerts",
+  PROFILE_LOCALE_ENGLISH: "English",
+  PROFILE_BILL_REMINDERS_CHIP: "{count} bill reminders",
+  PROFILE_ADMIN_CHIP: "Admin",
+  PROFILE_CONNECTED_EMAIL: "Signed in as {email}",
 } as const;
 
 // Timeout Values (in milliseconds)
@@ -1847,18 +1986,31 @@ export const NUMBER_FORMAT = {
 };
 
 /**
- * Banking / credit-card statement numeric typography.
- * CSS: `--font-numeric` + `.font-numeric` / `.tabular-nums` in globals.css.
- * Tailwind: `font-numeric`. Apply on amounts, balances, totals, %, chart axes, date digits.
+ * Primary UI text — JetBrains Mono (`--font-sans`, Tailwind `font-sans`).
+ * CSS: `--font-sans`. Use for labels, body copy, nav, and chart legends (non-amount).
+ */
+export const FONT_SANS = {
+  CSS_VAR: "--font-sans",
+  CLASS: "font-sans",
+  STACK: '"JetBrains Mono", ui-monospace, "Cascadia Code", Menlo, monospace',
+} as const;
+
+/**
+ * Financial numeric typography — Geist with tabular lining figures (CRED-style, not mono).
+ * CSS: `--font-numeric` + utilities in `globals.css` (`font-numeric`, `font-amount`, `text-display-balance`).
+ * Tailwind: `font-numeric`. Pair with `useCurrencyFormatter()` class helpers on amount nodes.
  */
 export const FONT_NUMERIC = {
   /** CSS custom property name (without `var()`). */
   CSS_VAR: "--font-numeric",
-  /** Preferred utility class (includes tabular nums via globals.css). */
+  /** General numeric wrapper (KPIs, inline totals, chart-adjacent text). */
   CLASS: "font-numeric",
+  /** Transaction rows, tables, compact balances. */
+  CLASS_AMOUNT: "font-amount",
+  /** Hero balances / dashboard headline figures. */
+  CLASS_DISPLAY: "text-display-balance",
   /** Stack string for Recharts / inline style / MUI when classes are unavailable. */
-  STACK:
-    '"IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
+  STACK: '"Geist", ui-sans-serif, system-ui, sans-serif',
 } as const;
 
 // Currency Formatting Options

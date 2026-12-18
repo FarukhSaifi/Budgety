@@ -3,7 +3,14 @@
 import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import dayjs, { type Dayjs } from "dayjs";
 
-import { DESIGN_SYSTEM_UI, RESPONSIVE } from "@constants";
+import {
+  DATE_FORMAT,
+  DATE_FORMAT_MONTH_YEAR,
+  DATE_FORMAT_STORAGE,
+  DATE_FORMAT_YEAR,
+  DESIGN_SYSTEM_UI,
+  RESPONSIVE,
+} from "@constants";
 
 import { cn } from "@utils/cn";
 
@@ -34,7 +41,7 @@ function toDayjs(value: string | null | undefined): Dayjs | null {
 
 function toIsoDate(value: Dayjs | null): string | null {
   if (!value || !value.isValid()) return null;
-  return value.format("YYYY-MM-DD");
+  return value.format(DATE_FORMAT_STORAGE);
 }
 
 /**
@@ -56,7 +63,11 @@ export function BudgetyDatePicker({
 }: BudgetyDatePickerProps) {
   const resolvedFormat =
     format ??
-    (views.includes("day") ? "DD MMM YYYY" : views.includes("month") ? "MMM YYYY" : "YYYY");
+    (views.includes("day")
+      ? DATE_FORMAT
+      : views.includes("month")
+        ? DATE_FORMAT_MONTH_YEAR
+        : DATE_FORMAT_YEAR);
 
   return (
     <div className={cn("budgety-date-picker min-w-0", className)}>

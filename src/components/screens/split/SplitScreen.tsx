@@ -4,14 +4,25 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { v4 as uuidv4 } from "uuid";
 
-import { CURRENCY_SYMBOL, NUMBER_FORMAT, PAGE_LAYOUT, RESPONSIVE, UI_TEXT } from "@constants";
 
-import { Button, ConfirmDialog, DialogConfirmPair, EmptyState, Field, Input, Modal, PageHeader, Select } from "@common";
+import { CURRENCY_SYMBOL, NUMBER_FORMAT, UI_TEXT } from "@constants";
 
-import { BudgetyDatePicker } from "@ui";
+import { DialogConfirmPair } from "@common";
+
+import { Button, ConfirmDialog, Field, Input, Modal, Select } from "@ui";
+import {
+  BudgetyDatePicker,
+  Chip,
+  DsGrid,
+  DsGridItem,
+  PageShell,
+  Section,
+  Stack,
+  SurfaceCard,
+  Text,
+} from "@ui";
 
 import {
-  AddIcon,
   CheckCircleIcon,
   DeleteIcon,
   EditIcon,
@@ -19,8 +30,11 @@ import {
   MoreVertIcon,
   ReceiptLongIcon,
 } from "@components/icons";
+import { PageSectionPrimaryAddActions } from "@components/shell/PageSectionPrimaryAddActions";
+import { ShellPrimaryCtaButton } from "@components/shell/ShellPrimaryCtaButton";
 
 import { useCurrencyFormatter } from "@hooks/useCurrencyFormatter";
+import { formatForDisplay } from "@hooks/useDateFormatter";
 import { useResetOnOpen } from "@hooks/useResetOnOpen";
 import { useAppDispatch, useAppSelector } from "@store/hooks";
 import {
@@ -558,205 +572,178 @@ export function SplitScreen() {
 
   const otherParticipants = participants.filter((p) => p.id !== youId);
 
+  const openAddExpense = () => {
+    setEditingExpense(null);
+    setExpenseModalOpen(true);
+  };
+
+  const headerActions = (
+    <PageSectionPrimaryAddActions
+      label={UI_TEXT.ADD_SPLIT_EXPENSE}
+      onClick={openAddExpense}
+      disabled={participants.length < 2}
+    />
+  );
+
   return (
-    <div className={cn("mx-auto pb-4", PAGE_LAYOUT.MAX_WIDTH_CLASS, PAGE_LAYOUT.SECTION_GAP_CLASS)}>
-      <PageHeader
-        className="md:hidden"
+    <PageShell>
+      <Section
         title={UI_TEXT.SPLIT_TRACKER}
-        subtitle={UI_TEXT.SPLIT_TRACKER_SUBTITLE}
-        trailing={
-          <button
-            type="button"
-            disabled={participants.length < 2}
-            onClick={() => {
-              setEditingExpense(null);
-              setExpenseModalOpen(true);
-            }}
-            className={cn(
-              RESPONSIVE.TOUCH_TARGET_CLASS,
-              "inline-flex items-center justify-center rounded-full bg-primary-main text-white shadow-sm disabled:opacity-50",
-            )}
-            aria-label={UI_TEXT.ADD_SPLIT_EXPENSE}
-          >
-            <AddIcon className="h-5 w-5" aria-hidden />
-          </button>
-        }
+        titleComponent="h1"
+        titleClassName="md:hidden"
+        eyebrow={UI_TEXT.SPLIT_TRACKER_SUBTITLE}
+        actions={headerActions}
+        pageToolbarHeader
+        enter
       />
 
-      <header className="hidden items-start justify-between gap-3 md:flex">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-brand-deep">
-            {UI_TEXT.SPLIT_TRACKER}
-          </h1>
-          <p className="mt-1 text-sm text-on-surface-variant">{UI_TEXT.SPLIT_TRACKER_SUBTITLE}</p>
-        </div>
-        <Button
-          variant="primary"
-          size="sm"
-          leftIcon={<AddIcon className="h-4 w-4" />}
-          onClick={() => {
-            setEditingExpense(null);
-            setExpenseModalOpen(true);
-          }}
-          disabled={participants.length < 2}
-        >
-          {UI_TEXT.ADD_SPLIT_EXPENSE}
-        </Button>
-      </header>
-
-      {/* Participants */}
-      <section className="rounded-card border border-outline-variant/50 bg-card p-4 shadow-card">
-        <div className="mb-3 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <GroupIcon className="h-4 w-4 text-primary-main" />
-            <p className="text-sm font-semibold text-brand-deep">Participants</p>
-          </div>
+      <Section
+        title="Participants"
+        actions={
           <Button
             variant="outline"
             size="sm"
-            leftIcon={<AddIcon className="h-3.5 w-3.5" />}
+            leftIcon={<GroupIcon className="h-3.5 w-3.5" />}
             onClick={() => setParticipantModalOpen(true)}
           >
             {UI_TEXT.ADD_PARTICIPANT}
           </Button>
-        </div>
-
+        }
+        enter
+        enterDelay={1}
+      >
         {participants.length === 0 ? (
-          <p className="text-center text-sm text-on-surface-variant py-4">
-            {UI_TEXT.NO_PARTICIPANTS}
-          </p>
+          <SurfaceCard className="!border-dashed !text-center">
+            <Text variant="body" className="py-6">
+              {UI_TEXT.NO_PARTICIPANTS}
+            </Text>
+          </SurfaceCard>
         ) : (
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <DsGrid>
             {participants.map((p) => (
-              <ParticipantRow
-                key={p.id}
-                participant={p}
-                isYou={p.id === youId}
-                onDelete={() => setPendingDeleteParticipant(p)}
-              />
+              <DsGridItem key={p.id} size={{ xs: 12, sm: 6 }}>
+                <ParticipantRow
+                  participant={p}
+                  isYou={p.id === youId}
+                  onDelete={() => setPendingDeleteParticipant(p)}
+                />
+              </DsGridItem>
             ))}
-          </div>
+          </DsGrid>
         )}
-      </section>
+      </Section>
 
-      {/* Balance Summary */}
-      {youId && otherParticipants.length > 0 && (
-        <section className="rounded-card border border-primary-soft/40 bg-card p-4 shadow-card">
-          <p className="mb-3 text-sm font-semibold text-brand-deep">{UI_TEXT.BALANCE_SUMMARY}</p>
-          <div className="space-y-2">
-            {otherParticipants.map((p) => {
-              const bal = balances.get(p.id) ?? 0;
-              const rounded = Math.round(bal * 100) / 100;
-              const isOwed = rounded < 0; // Negative for p means p owes You → You are owed from p
-              const isEven = Math.abs(rounded) < 0.01;
+      {youId && otherParticipants.length > 0 ? (
+        <Section title={UI_TEXT.BALANCE_SUMMARY} enter enterDelay={2}>
+          <SurfaceCard className="!border-primary-soft/40">
+            <Stack spacing={1.5}>
+              {otherParticipants.map((p) => {
+                const bal = balances.get(p.id) ?? 0;
+                const rounded = Math.round(bal * 100) / 100;
+                const isOwed = rounded < 0;
+                const isEven = Math.abs(rounded) < 0.01;
+
+                return (
+                  <Stack
+                    key={p.id}
+                    direction="row"
+                    justifyContent="space-between"
+                    alignItems="center"
+                    className="rounded-xl bg-surface-low/60 px-3.5 py-2.5"
+                  >
+                    <Text variant="body" className="!font-medium">
+                      {p.name}
+                    </Text>
+                    {isEven ? (
+                      <Chip as="span" tone="neutral" size="sm">
+                        Settled up
+                      </Chip>
+                    ) : isOwed ? (
+                      <Text variant="body" className="!font-semibold !text-income tabular-nums">
+                        owes you {CURRENCY_SYMBOL}
+                        {formatCurrency(Math.abs(rounded))}
+                      </Text>
+                    ) : (
+                      <Text variant="body" className="!font-semibold !text-expense tabular-nums">
+                        you owe {CURRENCY_SYMBOL}
+                        {formatCurrency(Math.abs(rounded))}
+                      </Text>
+                    )}
+                  </Stack>
+                );
+              })}
+            </Stack>
+          </SurfaceCard>
+        </Section>
+      ) : null}
+
+      <Section title={`${UI_TEXT.UNSETTLED} (${activeExpenses.length})`} enter enterDelay={2}>
+        {activeExpenses.length === 0 ? (
+          <SurfaceCard className="!border-dashed !text-center">
+            <Stack spacing={2} alignItems="center" className="py-8">
+              <ReceiptLongIcon className="h-8 w-8 text-primary-main" />
+              <Text variant="body">{UI_TEXT.NO_SPLIT_EXPENSES}</Text>
+              {participants.length < 2 ? (
+                <Text variant="caption">Add participants first, then log shared expenses.</Text>
+              ) : null}
+              {participants.length >= 2 ? (
+                <ShellPrimaryCtaButton
+                  label={UI_TEXT.ADD_SPLIT_EXPENSE}
+                  onClick={openAddExpense}
+                />
+              ) : null}
+            </Stack>
+          </SurfaceCard>
+        ) : (
+          <Stack spacing={2}>
+            {activeExpenses.map((exp) => {
+              const payer = participants.find((p) => p.id === exp.paidById);
+              const share = exp.participantIds.length > 0 ? exp.amount / exp.participantIds.length : 0;
 
               return (
-                <div
-                  key={p.id}
-                  className="flex items-center justify-between rounded-xl bg-surface-low/60 px-3.5 py-2.5"
-                >
-                  <span className="text-sm font-medium text-brand-deep">{p.name}</span>
-                  {isEven ? (
-                    <span className="text-xs text-on-surface-variant">Settled up</span>
-                  ) : isOwed ? (
-                    <span className="text-sm font-semibold text-income">
-                      owes you {CURRENCY_SYMBOL}{formatCurrency(Math.abs(rounded))}
-                    </span>
-                  ) : (
-                    <span className="text-sm font-semibold text-expense">
-                      you owe {CURRENCY_SYMBOL}{formatCurrency(Math.abs(rounded))}
-                    </span>
-                  )}
-                </div>
+                <ExpenseCard
+                  key={exp.id}
+                  expense={exp}
+                  payer={payer}
+                  share={share}
+                  participants={participants}
+                  youId={youId}
+                  formatCurrency={formatCurrency}
+                  onEdit={() => openEditExpense(exp)}
+                  onDelete={() => setPendingDeleteExpense(exp)}
+                  onToggleSettle={() => void handleToggleSettle(exp)}
+                />
               );
             })}
-          </div>
-        </section>
-      )}
-
-      {/* Active Expenses */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <p className="text-sm font-semibold text-brand-deep">
-            {UI_TEXT.UNSETTLED} ({activeExpenses.length})
-          </p>
-        </div>
-
-        {activeExpenses.length === 0 ? (
-          <EmptyState
-            icon={<ReceiptLongIcon className="h-6 w-6" />}
-            title={UI_TEXT.NO_SPLIT_EXPENSES}
-            description={
-              participants.length < 2
-                ? "Add participants first, then log shared expenses."
-                : undefined
-            }
-            action={
-              participants.length >= 2 ? (
-                <Button
-                  variant="primary"
-                  size="sm"
-                  leftIcon={<AddIcon className="h-4 w-4" />}
-                  onClick={() => {
-                    setEditingExpense(null);
-                    setExpenseModalOpen(true);
-                  }}
-                >
-                  {UI_TEXT.ADD_SPLIT_EXPENSE}
-                </Button>
-              ) : undefined
-            }
-          />
-        ) : (
-          activeExpenses.map((exp) => {
-            const payer = participants.find((p) => p.id === exp.paidById);
-            const share = exp.participantIds.length > 0 ? exp.amount / exp.participantIds.length : 0;
-
-            return (
-              <ExpenseCard
-                key={exp.id}
-                expense={exp}
-                payer={payer}
-                share={share}
-                participants={participants}
-                youId={youId}
-                formatCurrency={formatCurrency}
-                onEdit={() => openEditExpense(exp)}
-                onDelete={() => setPendingDeleteExpense(exp)}
-                onToggleSettle={() => void handleToggleSettle(exp)}
-              />
-            );
-          })
+          </Stack>
         )}
-      </section>
+      </Section>
 
-      {/* Settled Expenses */}
-      {settledExpenses.length > 0 && (
-        <section className="space-y-3">
-          <p className="text-sm font-semibold text-on-surface-variant">
-            {UI_TEXT.SETTLED} ({settledExpenses.length})
-          </p>
-          {settledExpenses.map((exp) => {
-            const payer = participants.find((p) => p.id === exp.paidById);
-            const share = exp.participantIds.length > 0 ? exp.amount / exp.participantIds.length : 0;
+      {settledExpenses.length > 0 ? (
+        <Section title={`${UI_TEXT.SETTLED} (${settledExpenses.length})`} enter enterDelay={2}>
+          <Stack spacing={2}>
+            {settledExpenses.map((exp) => {
+              const payer = participants.find((p) => p.id === exp.paidById);
+              const share = exp.participantIds.length > 0 ? exp.amount / exp.participantIds.length : 0;
 
-            return (
-              <ExpenseCard
-                key={exp.id}
-                expense={exp}
-                payer={payer}
-                share={share}
-                participants={participants}
-                youId={youId}
-                formatCurrency={formatCurrency}
-                onEdit={() => openEditExpense(exp)}
-                onDelete={() => setPendingDeleteExpense(exp)}
-                onToggleSettle={() => void handleToggleSettle(exp)}
-              />
-            );
-          })}
-        </section>
-      )}
+              return (
+                <ExpenseCard
+                  key={exp.id}
+                  expense={exp}
+                  payer={payer}
+                  share={share}
+                  participants={participants}
+                  youId={youId}
+                  formatCurrency={formatCurrency}
+                  onEdit={() => openEditExpense(exp)}
+                  onDelete={() => setPendingDeleteExpense(exp)}
+                  onToggleSettle={() => void handleToggleSettle(exp)}
+                />
+              );
+            })}
+          </Stack>
+        </Section>
+      ) : null}
 
       <AddParticipantModal
         open={participantModalOpen}
@@ -791,7 +778,7 @@ export function SplitScreen() {
         onConfirm={confirmDeleteParticipant}
         onCancel={() => setPendingDeleteParticipant(null)}
       />
-    </div>
+    </PageShell>
   );
 }
 
@@ -825,14 +812,7 @@ function ExpenseCard({
     .join(", ");
 
   return (
-    <article
-      className={cn(
-        "rounded-card border bg-card p-4 shadow-card",
-        expense.settled
-          ? "border-outline-variant/30 opacity-70"
-          : "border-outline-variant/60",
-      )}
-    >
+    <SurfaceCard dense enter className={cn(expense.settled && "!opacity-70")}>
       <div className="mb-2 flex items-start justify-between gap-2">
         <div className="flex min-w-0 items-center gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary-soft text-primary-main">
@@ -841,20 +821,16 @@ function ExpenseCard({
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-brand-deep">{expense.title}</p>
             <p className="text-xs text-on-surface-variant">
-              {new Date(expense.date).toLocaleDateString("en-IN", {
-                day: "numeric",
-                month: "short",
-                year: "numeric",
-              })}
+              {formatForDisplay(expense.date)}
             </p>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          {expense.settled && (
-            <span className="rounded-full bg-income/10 px-2 py-0.5 text-[10px] font-semibold text-income">
+          {expense.settled ? (
+            <Chip as="span" tone="success" size="sm">
               {UI_TEXT.SETTLED}
-            </span>
-          )}
+            </Chip>
+          ) : null}
           <ExpenseCardMenu
             onEdit={onEdit}
             onDelete={onDelete}
@@ -888,6 +864,6 @@ function ExpenseCard({
       <p className="mt-2 truncate text-xs text-on-surface-variant">
         Split between: {splitNames || "—"}
       </p>
-    </article>
+    </SurfaceCard>
   );
 }

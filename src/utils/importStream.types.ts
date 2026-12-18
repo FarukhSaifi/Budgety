@@ -80,6 +80,10 @@ export interface ImportStreamSourceMeta {
   name: string;
   messageId?: string;
   attachmentId?: string;
+  /** Bank / issuer label for preview source chips. */
+  bankLabel?: string;
+  /** Statement period string for preview source chips. */
+  statementPeriod?: string;
 }
 
 export interface ImportStreamRunResult {

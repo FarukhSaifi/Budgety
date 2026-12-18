@@ -44,8 +44,9 @@ export const CSS_MOTION_TOKENS = {
 } as const;
 
 export const CSS_FONT_TOKENS = {
+  /** JetBrains Mono — body, labels, MUI default typography. */
   SANS: "var(--font-sans)",
-  /** Banking / statement face — amounts, balances, totals, axis ticks, date digits. */
+  /** Geist tabular lining — amounts, balances, totals, numeric axis ticks, date digits. */
   NUMERIC: "var(--font-numeric)",
 } as const;
 

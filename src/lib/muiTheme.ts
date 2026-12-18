@@ -43,7 +43,7 @@ const DARK_FALLBACKS = {
 
 /**
  * Budgety MUI theme mapped from CSS tokens (globals.css → designTokens).
- * Used for DatePicker and eligible Dialog/Menu overlays — not full-app chrome.
+ * App-wide for interactive MUI widgets; Tailwind owns layout + best-to-best paint.
  */
 export function createBudgetyMuiTheme(mode: ResolvedTheme): Theme {
   const fb = mode === "dark" ? DARK_FALLBACKS : LIGHT_FALLBACKS;
@@ -174,6 +174,40 @@ export function createBudgetyMuiTheme(mode: ResolvedTheme): Theme {
           },
         },
       },
+      MuiCard: {
+        defaultProps: {
+          elevation: 0,
+        },
+        styleOverrides: {
+          root: {
+            borderRadius: CSS_RADIUS_TOKENS.LG,
+            backgroundImage: "none",
+            backgroundColor: card,
+            border: `1px solid ${outlineVariant}`,
+            boxShadow: CSS_SHADOW_TOKENS.CARD,
+          },
+        },
+      },
+      MuiCardContent: {
+        styleOverrides: {
+          root: {
+            "&:last-child": {
+              paddingBottom: undefined,
+            },
+          },
+        },
+      },
+      MuiCardHeader: {
+        styleOverrides: {
+          root: {
+            paddingBottom: 8,
+          },
+          title: {
+            fontWeight: 700,
+            color: onSurface,
+          },
+        },
+      },
       MuiPopover: {
         styleOverrides: {
           paper: elevatedPaper,
@@ -246,6 +280,19 @@ export function createBudgetyMuiTheme(mode: ResolvedTheme): Theme {
           root: {
             minWidth: 0,
             minHeight: 0,
+          },
+        },
+      },
+      MuiSkeleton: {
+        styleOverrides: {
+          root: {
+            backgroundColor: "color-mix(in srgb, var(--color-surface-container) 88%, transparent)",
+          },
+          wave: {
+            "&::after": {
+              background:
+                "linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-card) 55%, transparent), transparent)",
+            },
           },
         },
       },

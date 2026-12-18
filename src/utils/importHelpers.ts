@@ -49,6 +49,13 @@ export interface StagingRow {
   sourceFileName?: string;
   sourceMessageId?: string;
   sourceAttachmentId?: string;
+  cardIssuer?: string | null;
+  cardLast4?: string | null;
+  cardKind?: "credit" | "debit" | "bank" | null;
+  /** Statement billing period for import preview source chips. */
+  statementPeriod?: string | null;
+  statementPdfPassword?: string | null;
+  statementPdfPasswordRule?: string | null;
 }
 
 export type ImportPreviewSortKey = (typeof IMPORT_PREVIEW_SORT_KEYS)[keyof typeof IMPORT_PREVIEW_SORT_KEYS];
@@ -237,6 +244,12 @@ export function parsedToStaging(rows: ParsedStatementTransaction[]): StagingRow[
         ? `gmail:${row.sourceMessageId}${row.sourceAttachmentId ? `:${row.sourceAttachmentId}` : ""}`
         : undefined,
       sourceFileName: row.sourceMessageId ? "Gmail" : undefined,
+      cardIssuer: row.cardIssuer ?? null,
+      cardLast4: row.cardLast4 ?? null,
+      cardKind: row.cardKind ?? null,
+      statementPeriod: null,
+      statementPdfPassword: row.statementPdfPassword ?? null,
+      statementPdfPasswordRule: row.statementPdfPasswordRule ?? null,
     };
   });
 
@@ -383,6 +396,11 @@ export function stagingToTransactions(rows: StagingRow[], userId: string): Trans
       isRecurring: false,
       createdAt,
       imported: true,
+      cardIssuer: row.cardIssuer ?? null,
+      cardLast4: row.cardLast4 ?? null,
+      cardKind: row.cardKind ?? null,
+      statementPdfPassword: row.statementPdfPassword ?? null,
+      statementPdfPasswordRule: row.statementPdfPasswordRule ?? null,
     });
   }
 

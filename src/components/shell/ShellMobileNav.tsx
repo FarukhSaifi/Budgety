@@ -10,7 +10,9 @@ import {
   type ReactNode,
 } from "react";
 
-import { BREAKPOINTS, DESIGN_SYSTEM_UI, ICON_SYSTEM, RESPONSIVE, SHELL_LAYOUT } from "@constants";
+import { BREAKPOINTS, DESIGN_SYSTEM_UI, ICON_SYSTEM, SHELL_LAYOUT } from "@constants";
+
+import { IconButton, MobileOnly } from "@ui";
 
 import { MenuIcon } from "@components/icons";
 
@@ -76,20 +78,15 @@ export function MobileShellMenuButton({ className }: MobileShellMenuButtonProps)
   const { openNav } = useShellMobileNav();
 
   return (
-    <button
-      type="button"
-      onClick={openNav}
-      className={cn(
-        ICON_SYSTEM.INTERACTIVE_BTN_CLASS,
-        ICON_SYSTEM.PRESS_CLASS,
-        RESPONSIVE.TOUCH_TARGET_CLASS,
-        SHELL_LAYOUT.MOBILE_INLINE_FLEX_CHROME_ONLY_CLASS,
-        SHELL_LAYOUT.MOBILE_MENU_BTN_SURFACE_CLASS,
-        className,
-      )}
-      aria-label={DESIGN_SYSTEM_UI.OPEN_NAV_MENU}
-    >
-      <MenuIcon className="h-5 w-5" aria-hidden />
-    </button>
+    <MobileOnly>
+      <IconButton
+        onClick={openNav}
+        aria-label={DESIGN_SYSTEM_UI.OPEN_NAV_MENU}
+        aria-haspopup="dialog"
+        className={cn(SHELL_LAYOUT.MOBILE_MENU_BTN_SURFACE_CLASS, className)}
+      >
+        <MenuIcon className={ICON_SYSTEM.SIZE_CLASS.sm} aria-hidden />
+      </IconButton>
+    </MobileOnly>
   );
 }

@@ -17,17 +17,16 @@ import { PAYMENT_MODES_LIST } from "@constants/firestore";
 
 import { CategoryPicker, Button } from "@common";
 
-import { BudgetyDatePicker } from "@ui";
-
+import { BudgetyDatePicker, Chip, SourceMetaLine, SurfaceCard, Text } from "@ui";
 
 import { CheckCircleIcon, WarningIcon } from "@components/icons";
 
 import { useCurrencyFormatter } from "@hooks/useCurrencyFormatter";
-import { toStorageDate } from "@hooks/useDateFormatter";
+import { formatForDisplay, toStorageDate } from "@hooks/useDateFormatter";
 import { cn } from "@utils/cn";
-import { parseDate } from "@utils/dateUtils";
 import type { DuplicateReason } from "@utils/duplicateDetection";
 import { stagingRowNeedsReview } from "@utils/importHelpers";
+import { buildImportSourceChips, type ImportSourceChip } from "@utils/statementSourceMeta";
 
 import type { PaymentMode, TransactionType } from "@/types";
 
@@ -36,15 +35,33 @@ import type { ImportPreviewRowProps } from "./ImportPreviewRow.types";
 export type { ImportPreviewRowProps, StagingRowPatch } from "./ImportPreviewRow.types";
 
 function formatPreviewDate(date: string): string {
-  const d = parseDate(date);
-  if (!d) return date || "";
-  return d.format("MMM D, YYYY");
+  const formatted = formatForDisplay(date, "short");
+  return formatted || date || "";
 }
 
 function duplicateReasonLabel(reason?: DuplicateReason | null): string {
   if (reason === "exists_in_database") return UI_TEXT.IMPORT_DUPLICATE_IN_ACCOUNT;
   if (reason === "duplicate_in_batch") return UI_TEXT.IMPORT_DUPLICATE_IN_FILE;
   return UI_TEXT.IMPORT_DUPLICATE_BADGE;
+}
+
+function ImportSourceMeta({ chips }: { chips: ImportSourceChip[] }) {
+  const mobileParts = chips.filter((c) => c.key !== "file").map((c) => c.label);
+  const desktopParts = chips.map((c) => c.label);
+  return (
+    <>
+      <SourceMetaLine
+        parts={mobileParts}
+        className="sm:hidden"
+        aria-label={UI_TEXT.IMPORT_SOURCE_CHIPS_ARIA}
+      />
+      <SourceMetaLine
+        parts={desktopParts}
+        className="hidden sm:block"
+        aria-label={UI_TEXT.IMPORT_SOURCE_CHIPS_ARIA}
+      />
+    </>
+  );
 }
 
 const fieldClassName = `min-h-11 w-full rounded-lg border border-outline-variant bg-surface-low px-3 ${RESPONSIVE.INPUT_TEXT_MOBILE_CLASS} text-brand-deep outline-none ring-primary-main/30 focus:ring-2`;
@@ -89,29 +106,56 @@ function ImportPreviewRowInner({
         ? [modeLabel, UI_TEXT.IMPORT_MISSING_REFERENCE].filter(Boolean).join(" · ")
         : modeLabel || (isIncome ? UI_TEXT.INCOME : UI_TEXT.EXPENSE);
 
+  const sourceChips = buildImportSourceChips({
+    bankLabel: row.cardIssuer,
+    cardIssuer: row.cardIssuer,
+    cardLast4: row.cardLast4,
+    cardKind: row.cardKind,
+    statementPeriod: row.statementPeriod,
+    sourceFileName: row.sourceFileName,
+  });
+
   const statusBadge = isDuplicate ? (
-    <span className="inline-flex items-center gap-1 rounded-full bg-warning-soft px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-warning">
-      <WarningIcon className="h-3 w-3" aria-hidden />
-      {UI_TEXT.IMPORT_STATUS_DUPLICATE}
-    </span>
-  ) : isAiDuplicate ? (
-    <span
-      className="inline-flex items-center gap-1 rounded-full bg-info-soft px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-info"
-      title={row.aiDuplicateReason || UI_TEXT.IMPORT_AI_DUPLICATE_BADGE}
+    <Chip
+      as="span"
+      size="sm"
+      tone="warning"
+      leftIcon={<WarningIcon className="h-3 w-3 shrink-0" aria-hidden />}
+      className="h-auto max-w-none px-2 py-1 text-[10px] font-bold uppercase tracking-wide"
     >
-      <WarningIcon className="h-3 w-3" aria-hidden />
+      {UI_TEXT.IMPORT_STATUS_DUPLICATE}
+    </Chip>
+  ) : isAiDuplicate ? (
+    <Chip
+      as="span"
+      size="sm"
+      tone="info"
+      title={row.aiDuplicateReason || UI_TEXT.IMPORT_AI_DUPLICATE_BADGE}
+      leftIcon={<WarningIcon className="h-3 w-3 shrink-0" aria-hidden />}
+      className="h-auto max-w-none px-2 py-1 text-[10px] font-bold uppercase tracking-wide"
+    >
       {UI_TEXT.IMPORT_AI_DUPLICATE_BADGE}
-    </span>
+    </Chip>
   ) : needsFieldsReview ? (
-    <span className="inline-flex items-center gap-1 rounded-full bg-warning-soft px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-warning">
-      <WarningIcon className="h-3 w-3" aria-hidden />
+    <Chip
+      as="span"
+      size="sm"
+      tone="warning"
+      leftIcon={<WarningIcon className="h-3 w-3 shrink-0" aria-hidden />}
+      className="h-auto max-w-none px-2 py-1 text-[10px] font-bold uppercase tracking-wide"
+    >
       {UI_TEXT.IMPORT_STATUS_REVIEW}
-    </span>
+    </Chip>
   ) : (
-    <span className="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-income">
-      <CheckCircleIcon className="h-3 w-3" aria-hidden />
+    <Chip
+      as="span"
+      size="sm"
+      tone="success"
+      leftIcon={<CheckCircleIcon className="h-3 w-3 shrink-0" aria-hidden />}
+      className="h-auto max-w-none px-2 py-1 text-[10px] font-bold uppercase tracking-wide"
+    >
       {UI_TEXT.IMPORT_STATUS_VALID}
-    </span>
+    </Chip>
   );
 
   const categorySelect = (
@@ -225,20 +269,23 @@ function ImportPreviewRowInner({
 
   if (variant === "card") {
     return (
-      <div
+      <SurfaceCard
+        dense
+        interactive={false}
         className={cn(
-          "rounded-lg border p-3 transition-colors duration-fast ease-standard md:p-4",
+          "transition-colors duration-fast ease-standard",
           isDuplicate
-            ? "border-warning/35 bg-warning-soft/50"
+            ? "!border-warning/35 !bg-warning-soft/50"
             : isAiDuplicate
-              ? "border-info/35 bg-info-soft/50"
+              ? "!border-info/35 !bg-info-soft/50"
               : needsFieldsReview
-                ? "border-warning/25 bg-warning-soft/30"
+                ? "!border-warning/25 !bg-warning-soft/30"
                 : row.selected
-                  ? "border-outline-variant/60 bg-card"
-                  : "border-outline-variant/40 bg-surface-low",
+                  ? "!bg-card"
+                  : "!border-outline-variant/40 !bg-surface-low",
           !row.selected && "opacity-70",
         )}
+        contentClassName="!px-3 !py-3 md:!px-4 md:!py-4"
       >
         <div className="mb-3 flex items-start gap-3">
           <label className={`inline-flex shrink-0 items-center justify-center ${RESPONSIVE.TOUCH_TARGET_CLASS}`}>
@@ -255,10 +302,13 @@ function ImportPreviewRowInner({
           <div className="min-w-0 flex-1 space-y-1.5">
             {!editing ? (
               <>
-                <p className="text-xs font-medium tabular-nums text-on-surface-variant">
+                <ImportSourceMeta chips={sourceChips} />
+                <Text variant="caption" className="tabular-nums">
                   {prettyDate || UI_TEXT.DATE_PLACEHOLDER}
-                </p>
-                <p className="truncate text-sm font-semibold text-brand-deep">{titleHint || UI_TEXT.NO_DESCRIPTION}</p>
+                </Text>
+                <Text variant="body" truncate className="!text-sm !font-semibold">
+                  {titleHint || UI_TEXT.NO_DESCRIPTION}
+                </Text>
                 <div className="flex flex-wrap items-center gap-2">
                   <p className={cn("text-sm font-bold tabular-nums", isIncome ? "text-income" : "text-expense")}>
                     {amountLabel}
@@ -295,7 +345,7 @@ function ImportPreviewRowInner({
             {categorySelect}
           </>
         ) : null}
-      </div>
+      </SurfaceCard>
     );
   }
 
@@ -326,6 +376,7 @@ function ImportPreviewRowInner({
         </td>
         <td className="max-w-70 px-3 py-2.5">
           <div className="flex min-w-0 flex-col gap-1">
+            <ImportSourceMeta chips={sourceChips} />
             <div className="flex items-center gap-2">
               <p className="truncate text-sm font-semibold text-brand-deep">{titleHint || UI_TEXT.NO_DESCRIPTION}</p>
               {typeBadge}

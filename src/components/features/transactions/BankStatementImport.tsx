@@ -8,7 +8,6 @@ import {
   useState,
   type ChangeEvent,
   type DragEvent,
-  type ReactNode,
 } from "react";
 
 import dynamic from "next/dynamic";
@@ -23,6 +22,7 @@ import {
   GMAIL_UI_TEXT,
   IMPORT_FILE_STATUS,
   IMPORT_JOB_STATUS,
+  IMPORT_MOBILE_SOURCE,
   IMPORT_PREVIEW_SORT,
   IMPORT_PROGRESS_STAGES,
   IMPORT_RECORD_STATUS,
@@ -36,19 +36,39 @@ import {
   TRANSACTION_TYPES,
   UI_TEXT,
 } from "@constants";
+import type { ImportMobileSource } from "@constants";
 
 import { DEFAULT_CATEGORY_COLOR } from "@constants/firestore";
 
 import type { GmailLockedAttachment, GmailSyncResponse } from "@/types/gmail";
+
+import {
+  Chip,
+  DesktopOnly,
+  MobileOnly,
+  PageShell,
+  Section,
+  SegmentedTabs,
+  SkeletonBlock,
+  Stack,
+  SurfaceCard,
+  Text,
+} from "@ui";
 
 import { Button } from "@components/common/Button";
 import { ConfirmDialog } from "@components/common/ConfirmDialog";
 import { DialogPrimaryButton } from "@components/common/DialogActions";
 import { ProgressPercent } from "@components/common/ProgressPercent";
 import { Spinner } from "@components/common/Spinner";
+import { GmailIntegrationCard } from "@components/features/settings/GmailIntegrationCard";
+import {
+  ImportLockedWaitingCount,
+  ImportPdfLockedSourceMeta,
+} from "@components/features/transactions/importPdfLockedUi";
 import ImportPreviewRow from "@components/features/transactions/ImportPreviewRow";
 import { ImportPreviewTable } from "@components/features/transactions/ImportPreviewTable";
 import { ImportStepper, type ImportStep } from "@components/features/transactions/ImportStepper";
+import { ImportTrustCards } from "@components/features/transactions/ImportTrustCards";
 import {
   AddIcon,
   BoltIcon,
@@ -56,7 +76,6 @@ import {
   CloudUploadIcon,
   DeleteIcon,
   DownloadIcon,
-  HealthAndSafetyIcon,
   HelpOutlineIcon,
   KeyIcon,
   ListAltIcon,
@@ -65,6 +84,7 @@ import {
   VisibilityOffIcon,
   WarningIcon,
 } from "@components/icons";
+import { ImportMobilePageHeader } from "@components/screens/transactions/ImportMobilePageHeader";
 import { TransactionModal } from "@components/screens/transactions/TransactionModal";
 
 import { useCurrencyFormatter } from "@hooks/useCurrencyFormatter";
@@ -113,6 +133,7 @@ import {
 } from "@utils/importStreamJob";
 import { interruptImportStream, runImportStream } from "@utils/importStreamRunner";
 import { safeParseJsonResponse } from "@utils/safeApiJson";
+import { extractStatementPeriod } from "@utils/statementSourceMeta";
 import { showError, showInfo, showSuccess } from "@utils/toast";
 import { importFirestoreBlockedUserMessage } from "@utils/userFacingMessage";
 
@@ -131,14 +152,22 @@ const GmailSyncPanel = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div
-        className="mb-6 flex items-center justify-center gap-2 rounded-card border border-outline-variant/60 bg-card p-5 text-sm text-on-surface-variant shadow-card"
-        role="status"
-        aria-live="polite"
-      >
-        <Spinner className="h-4 w-4" />
-        <span>{DESIGN_SYSTEM_UI.GMAIL_PANEL_LOADING}</span>
-      </div>
+      <SurfaceCard interactive={false}>
+        <Stack
+          direction="row"
+          spacing={1.5}
+          alignItems="center"
+          justifyContent="center"
+          className="py-2"
+          aria-live="polite"
+        >
+          <Spinner className="h-4 w-4" />
+          <Text variant="body" color="muted" className="!text-sm">
+            {DESIGN_SYSTEM_UI.GMAIL_PANEL_LOADING}
+          </Text>
+        </Stack>
+        <SkeletonBlock className="mt-3 h-16 w-full" />
+      </SurfaceCard>
     ),
   },
 );
@@ -200,10 +229,13 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
   const [unlockingGmail, setUnlockingGmail] = useState(false);
   const [showCleanupDialog, setShowCleanupDialog] = useState(false);
   const [isAddTransactionModalOpen, setIsAddTransactionModalOpen] = useState(false);
+  const [mobileImportSource, setMobileImportSource] = useState<ImportMobileSource>(
+    IMPORT_MOBILE_SOURCE.GMAIL,
+  );
   const [canRetryParse, setCanRetryParse] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const previewRef = useRef<HTMLElement>(null);
-  const unlockPanelRef = useRef<HTMLElement>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
+  const unlockPanelRef = useRef<HTMLDivElement>(null);
   const shouldScrollToPreviewRef = useRef(false);
   const shouldScrollToUnlockRef = useRef(false);
   const lastFailedFileRef = useRef<File | null>(null);
@@ -390,6 +422,7 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
   const unlockProgressUnlocked = pdfLocked ? 0 : gmailUnlockedCount;
   const unlockProgressTotal = pdfLocked ? 1 : gmailLockedTotal;
   const activeStep: ImportStep = importing || importedCount > 0 ? 3 : staging.length > 0 || showUnlockPanel ? 2 : 1;
+  const showMobileSourcePicker = staging.length === 0 && !showUnlockPanel && activeStep === 1;
 
   const persistDiscoveredCategories = useCallback(
     (discovered: DiscoveredCategories | undefined) => {
@@ -481,6 +514,7 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
         ? attachSourceToRows(rows, {
             id: `local:${sourceName}`,
             name: sourceName,
+            statementPeriod: extractStatementPeriod(sourceName) ?? undefined,
           })
         : rows;
       setStaging(withDuplicatesUnchecked(named, transactions));
@@ -796,10 +830,8 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
   const handleUnlockGmailAttachment = useCallback(async () => {
     if (!userId || !activeGmailLocked) return;
     if (unlockInFlightRef.current) return;
-    if (!pdfPassword.trim()) {
-      setPdfPasswordError(ERROR_MESSAGES.PDF_PASSWORD_REQUIRED);
-      return;
-    }
+    // Server may use GMAIL_STATEMENT_PDF_PASSWORD when the field is left blank.
+    const typedPassword = pdfPassword.trim();
 
     unlockInFlightRef.current = true;
     setUnlockingGmail(true);
@@ -814,13 +846,23 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
           messageId: activeGmailLocked.messageId,
           attachmentId: activeGmailLocked.attachmentId,
           filename: activeGmailLocked.filename,
-          pdfPassword: pdfPassword.trim(),
+          subject: activeGmailLocked.subject,
+          from: activeGmailLocked.from,
+          bankLabel: activeGmailLocked.bankLabel,
+          passwordHint: activeGmailLocked.passwordHint,
+          ...(typedPassword ? { pdfPassword: typedPassword } : {}),
         }),
       });
 
       type UnlockAttachmentBody = {
         transactions?: ParsedStatementTransaction[];
-        meta?: { discoveredCategories?: DiscoveredCategories };
+        meta?: {
+          discoveredCategories?: DiscoveredCategories;
+          pdfUnlockPassword?: string;
+          pdfUnlockRuleId?: string;
+          pdfUnlockPatternId?: string;
+          pdfUnlockBankLabel?: string;
+        };
         error?: string;
         code?: string;
       };
@@ -859,6 +901,10 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
         name: activeGmailLocked.filename || IMPORT_STREAM.FALLBACK_FILE_NAME,
         messageId: activeGmailLocked.messageId,
         attachmentId: activeGmailLocked.attachmentId,
+        bankLabel:
+          activeGmailLocked.bankLabel || data.meta?.pdfUnlockBankLabel || undefined,
+        statementPeriod:
+          extractStatementPeriod(activeGmailLocked.subject, activeGmailLocked.filename) ?? undefined,
       });
       shouldScrollToPreviewRef.current = true;
       appendStagingRows(sourced);
@@ -1278,282 +1324,321 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
     [duplicateKeys, filteredStaging],
   );
 
+  const manualDropzoneProps: ManualStatementDropzoneProps = {
+    dragOver,
+    setDragOver,
+    onDrop,
+    onInputChange,
+    parsing,
+    parseProgress,
+    inputRef,
+    file,
+  };
+
+  const importTrustCards =
+    staging.length === 0 && !parsing && !showUnlockPanel ? (
+      <ImportTrustCards />
+    ) : null;
+
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6 bg-surface px-4 py-5 sm:px-6 md:space-y-8 md:py-6">
-      {/* Header */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
-        <div className="min-w-0">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <h1 className="text-2xl font-semibold tracking-tight text-brand-deep md:text-[32px] md:leading-10">
-                {UI_TEXT.IMPORT_TRANSACTIONS}
-              </h1>
-              <p className="mt-1 text-sm text-on-surface-variant md:text-base">{UI_TEXT.IMPORT_TRANSACTIONS_SUBTITLE}</p>
-            </div>
-            {onClose && (
-              <button
-                type="button"
-                onClick={onClose}
-                className={cn(
-                  "inline-flex shrink-0 items-center justify-center rounded-lg p-2 text-on-surface-variant transition-colors hover:bg-surface-low hover:text-brand-deep md:hidden",
-                  RESPONSIVE.TOUCH_TARGET_CLASS,
-                )}
-                aria-label={UI_TEXT.HIDE_IMPORT}
-              >
-                <CloseIcon className="h-5 w-5" />
-              </button>
-            )}
-          </div>
-        </div>
+    <PageShell className="bg-surface px-4 py-4 sm:px-6 sm:py-5 md:py-6">
+      <ImportMobilePageHeader
+        onClose={onClose}
+        onSupport={onSupport}
+        sampleCsvHref={UI_TEXT.SAMPLE_CSV_PATH}
+        sampleCsvDownload={UI_TEXT.SAMPLE_CSV_FILENAME}
+        importedTransactionsCount={importedTransactionsCount}
+        onRequestCleanup={() => setShowCleanupDialog(true)}
+      />
 
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
-          {onClose && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="md"
-              onClick={onClose}
-              className="hidden min-h-11 md:inline-flex"
-              leftIcon={<CloseIcon className="h-4 w-4" />}
-            >
-              {UI_TEXT.CANCEL}
-            </Button>
-          )}
-          <Button
-            type="button"
-            variant="outline"
-            size="md"
-            onClick={onSupport}
-            className="min-h-11 w-full justify-center sm:w-auto"
-            leftIcon={<HelpOutlineIcon className="h-4 w-4" />}
-          >
-            {UI_TEXT.IMPORT_SUPPORT}
-          </Button>
-          <a
-            href={UI_TEXT.SAMPLE_CSV_PATH}
-            download={UI_TEXT.SAMPLE_CSV_FILENAME}
-            className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-outline-variant/60 bg-card px-4 text-sm font-medium text-brand-deep transition hover:bg-surface-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-main/40 sm:w-auto"
-          >
-            <DownloadIcon className="h-4 w-4" />
-            {UI_TEXT.IMPORT_SAMPLE_CSV}
-          </a>
-          {importedTransactionsCount > 0 && (
-            <Button
-              variant="danger"
-              size="md"
-              onClick={() => setShowCleanupDialog(true)}
-              className="min-h-11 w-full justify-center sm:w-auto"
-              leftIcon={<DeleteIcon className="h-4 w-4" />}
-            >
-              <span className="hidden sm:inline">{UI_TEXT.CLEANUP_IMPORTED_DATA}</span>
-              <span className="sm:hidden">{UI_TEXT.CLEANUP_SHORT}</span>
-              <span className="ml-1">({importedTransactionsCount})</span>
-            </Button>
-          )}
-        </div>
-      </div>
-
-      <ImportStepper activeStep={activeStep} />
-
-      <section className="space-y-2" aria-labelledby="import-automation-heading">
-        <div>
-          <h2 id="import-automation-heading" className="text-sm font-semibold text-brand-deep">
-            {GMAIL_UI_TEXT.SECTION_AUTOMATION}
-          </h2>
-          <p className="mt-0.5 text-xs text-on-surface-variant">{GMAIL_UI_TEXT.SECTION_AUTOMATION_HINT}</p>
-        </div>
-        <GmailSyncPanel onTransactionsFetched={handleGmailTransactions} />
-      </section>
-
-      {importedCount > 0 && (
-        <div className="flex flex-col gap-3 rounded-lg border border-income/30 bg-success-soft px-4 py-3 text-sm font-medium text-income sm:flex-row sm:items-center sm:justify-between">
-          <span>{UI_TEXT.IMPORT_SUCCESS_COUNT.replace("{count}", String(importedCount))}</span>
-          <div className="flex flex-wrap gap-2">
-            {lastImportBatchIds.length > 0 && (
-              <Button type="button" variant="outline" size="sm" onClick={() => void handleUndoLastImport()}>
-                {UI_TEXT.IMPORT_UNDO_LAST}
-              </Button>
-            )}
-            {onClose && (
-              <Button type="button" variant="ghost" size="sm" onClick={onClose}>
-                {UI_TEXT.DONE}
-              </Button>
-            )}
-          </div>
-        </div>
-      )}
-
-      {parseError && !parsing && (
-        <div
-          role="alert"
-          className="flex flex-col gap-3 rounded-lg border border-warning/35 bg-warning-soft px-4 py-4 text-sm text-brand-deep sm:flex-row sm:items-start sm:justify-between"
+      <DesktopOnly>
+        <Stack
+          direction="row"
+          spacing={3}
+          alignItems="flex-start"
+          justifyContent="space-between"
+          fullWidth
         >
-          <div className="flex items-start gap-3">
-            <WarningIcon className="mt-0.5 h-5 w-5 shrink-0 text-warning" />
-            <div>
-              <p className="font-semibold">{UI_TEXT.IMPORT_PARSE_ERROR_TITLE}</p>
-              <p className="mt-1 text-on-surface-variant">{parseError}</p>
-            </div>
-          </div>
-          <div className="flex shrink-0 flex-wrap gap-2">
+          <Stack spacing={0.5} className="min-w-0 flex-1">
+            <Text variant="body" color="muted">
+              {UI_TEXT.IMPORT_TRANSACTIONS_SUBTITLE}
+            </Text>
+          </Stack>
+
+          <Stack
+            direction="row"
+            spacing={1}
+            flexWrap="wrap"
+            alignItems="center"
+            className="shrink-0"
+          >
+            {onClose ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="md"
+                onClick={onClose}
+                className="min-h-11"
+                leftIcon={<CloseIcon className="h-4 w-4" />}
+              >
+                {UI_TEXT.CANCEL}
+              </Button>
+            ) : null}
             <Button
               type="button"
               variant="outline"
-              size="sm"
-              disabled={!canRetryParse}
-              onClick={() => {
-                const retry = lastFailedFileRef.current;
-                if (retry) void handleFile(retry);
-              }}
+              size="md"
+              onClick={onSupport}
+              className="min-h-11"
+              leftIcon={<HelpOutlineIcon className="h-4 w-4" />}
             >
-              {UI_TEXT.IMPORT_PARSE_RETRY}
+              {UI_TEXT.IMPORT_SUPPORT}
             </Button>
-            <Button
-              type="button"
-              variant="primary"
-              size="sm"
-              onClick={() => {
-                setParseError(null);
-                inputRef.current?.click();
-              }}
+            <a
+              href={UI_TEXT.SAMPLE_CSV_PATH}
+              download={UI_TEXT.SAMPLE_CSV_FILENAME}
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-outline-variant/60 bg-card px-4 text-sm font-medium text-brand-deep transition hover:bg-surface-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-main/40"
             >
-              {UI_TEXT.IMPORT_PARSE_CHOOSE_ANOTHER}
-            </Button>
-          </div>
-        </div>
-      )}
+              <DownloadIcon className="h-4 w-4" />
+              {UI_TEXT.IMPORT_SAMPLE_CSV}
+            </a>
+            {importedTransactionsCount > 0 ? (
+              <Button
+                variant="danger"
+                size="md"
+                onClick={() => setShowCleanupDialog(true)}
+                className="min-h-11"
+                leftIcon={<DeleteIcon className="h-4 w-4" />}
+              >
+                {UI_TEXT.CLEANUP_IMPORTED_DATA}
+                <span className="ml-1">({importedTransactionsCount})</span>
+              </Button>
+            ) : null}
+          </Stack>
+        </Stack>
+      </DesktopOnly>
 
-      <section className="space-y-2" aria-labelledby="import-manual-heading">
-        <div>
-          <h2 id="import-manual-heading" className="text-sm font-semibold text-brand-deep">
-            {GMAIL_UI_TEXT.SECTION_MANUAL}
-          </h2>
-          <p className="mt-0.5 text-xs text-on-surface-variant">{GMAIL_UI_TEXT.SECTION_MANUAL_HINT}</p>
-        </div>
-        {/* Drop zone */}
-        <div
-          onDragOver={(e) => {
-            e.preventDefault();
-            setDragOver(true);
-          }}
-          onDragLeave={() => setDragOver(false)}
-          onDrop={onDrop}
-          className={cn(
-            "group relative cursor-pointer rounded-xl border-2 border-dashed bg-card/80 px-4 py-10 text-center transition-colors duration-fast ease-standard sm:py-14",
-            dragOver
-              ? "border-primary-main bg-primary-soft/40"
-              : "border-outline-variant hover:border-primary-main/50 hover:bg-card",
-            (parsing || parseProgress.visible) && "pointer-events-none opacity-70",
-          )}
-          onClick={() => inputRef.current?.click()}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              inputRef.current?.click();
-            }
-          }}
-        >
-          <input ref={inputRef} type="file" accept=".csv,.pdf,.xlsx" onChange={onInputChange} className="hidden" />
-          {parseProgress.visible ? (
-            <div className="mx-auto w-full max-w-sm px-2">
-              <ProgressPercent
-                value={parseProgress.percent}
-                label={parseProgress.label || UI_TEXT.IMPORT_PARSING}
-                ariaLabel={UI_TEXT.IMPORT_PROGRESS_ARIA}
-              />
-            </div>
-          ) : (
-            <>
-              <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-primary-main/5 text-primary-main transition-transform duration-300 group-hover:scale-110 sm:h-20 sm:w-20">
-                <CloudUploadIcon className="h-10 w-10 sm:h-12 sm:w-12" />
-              </div>
-              <h3 className="text-lg font-semibold text-brand-deep sm:text-xl">
-                {file ? <span className="break-all">{file.name}</span> : UI_TEXT.UPLOAD_DROP_HINT}
-              </h3>
-              <p className="mt-1 text-sm text-on-surface-variant md:text-base">
-                {UI_TEXT.UPLOAD_BROWSE_HINT.replace("{maxMb}", String(maxFileMb()))}
-              </p>
-              <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-                <span className="rounded-lg bg-surface-low px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-on-surface-variant">
-                  {UI_TEXT.IMPORT_EXT_CSV}
-                </span>
-                <span className="rounded-lg bg-surface-low px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-on-surface-variant">
-                  {UI_TEXT.IMPORT_EXT_XLSX}
-                </span>
-                <span className="rounded-lg bg-surface-low px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-on-surface-variant">
-                  {UI_TEXT.IMPORT_EXT_PDF}
-                </span>
-              </div>
-            </>
-          )}
-        </div>
-      </section>
+      <ImportStepper activeStep={activeStep} className="max-md:!py-3" />
 
-      {/* Manual add fallback */}
-      <div className="flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
-        <span className="text-xs font-medium uppercase tracking-wide text-on-surface-variant">{UI_TEXT.AUTH_OR}</span>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => setIsAddTransactionModalOpen(true)}
-          leftIcon={<AddIcon className="h-4 w-4" />}
+      <MobileOnly>
+        {showMobileSourcePicker ? (
+          <Stack spacing={2} fullWidth>
+            <SegmentedTabs
+              variant="compact"
+              ariaLabel={UI_TEXT.IMPORT_SOURCE_TABS_ARIA}
+              value={mobileImportSource}
+              onChange={setMobileImportSource}
+              options={[
+                { value: IMPORT_MOBILE_SOURCE.GMAIL, label: UI_TEXT.IMPORT_SOURCE_TAB_GMAIL },
+                { value: IMPORT_MOBILE_SOURCE.UPLOAD, label: UI_TEXT.IMPORT_SOURCE_TAB_UPLOAD },
+              ]}
+            />
+            {mobileImportSource === IMPORT_MOBILE_SOURCE.GMAIL ? (
+              <Stack spacing={2} fullWidth>
+                <GmailIntegrationCard />
+                <GmailSyncPanel
+                  hidePanelTitle
+                  hideConnectionHeader
+                  onTransactionsFetched={handleGmailTransactions}
+                />
+              </Stack>
+            ) : (
+              <Stack spacing={2} fullWidth>
+                <Text variant="caption" color="muted" className="leading-snug">
+                  {GMAIL_UI_TEXT.SECTION_MANUAL_HINT}
+                </Text>
+                <ManualStatementDropzone {...manualDropzoneProps} compact />
+                <ImportAddTransactionRow onOpen={() => setIsAddTransactionModalOpen(true)} />
+              </Stack>
+            )}
+            {importTrustCards}
+          </Stack>
+        ) : null}
+      </MobileOnly>
+
+      <div className="hidden md:contents">
+        <Section
+          title={GMAIL_UI_TEXT.SECTION_AUTOMATION}
+          titleId="import-automation-heading"
+          enter
+          enterDelay={1}
         >
-          {UI_TEXT.ADD_TRANSACTION}
-        </Button>
+          <Text variant="caption" className="-mt-1 block">
+            {GMAIL_UI_TEXT.SECTION_AUTOMATION_HINT}
+          </Text>
+          <GmailSyncPanel onTransactionsFetched={handleGmailTransactions} />
+        </Section>
+      </div>
+
+      {importedCount > 0 ? (
+        <SurfaceCard
+          enter
+          interactive={false}
+          className="!border-income/30 !bg-success-soft"
+          contentClassName="!py-3"
+        >
+          <Stack
+            direction={{ xs: "column", sm: "row" }}
+            spacing={1.5}
+            alignItems={{ sm: "center" }}
+            justifyContent="space-between"
+            fullWidth
+          >
+            <Text variant="body" color="income" className="!font-medium">
+              {UI_TEXT.IMPORT_SUCCESS_COUNT.replace("{count}", String(importedCount))}
+            </Text>
+            <Stack direction="row" spacing={1} flexWrap="wrap">
+              {lastImportBatchIds.length > 0 ? (
+                <Button type="button" variant="outline" size="sm" onClick={() => void handleUndoLastImport()}>
+                  {UI_TEXT.IMPORT_UNDO_LAST}
+                </Button>
+              ) : null}
+              {onClose ? (
+                <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+                  {UI_TEXT.DONE}
+                </Button>
+              ) : null}
+            </Stack>
+          </Stack>
+        </SurfaceCard>
+      ) : null}
+
+      {parseError && !parsing ? (
+        <SurfaceCard interactive={false} enter className="!border-warning/35 !bg-warning-soft">
+          <Stack
+            direction={{ xs: "column", sm: "row" }}
+            spacing={1.5}
+            alignItems={{ sm: "flex-start" }}
+            justifyContent="space-between"
+            fullWidth
+          >
+            <Stack direction="row" spacing={1.5} alignItems="flex-start" className="min-w-0">
+              <WarningIcon className="mt-0.5 h-5 w-5 shrink-0 text-warning" />
+              <Stack spacing={0.5} className="min-w-0">
+                <Text variant="body" className="!font-semibold">
+                  {UI_TEXT.IMPORT_PARSE_ERROR_TITLE}
+                </Text>
+                <Text variant="caption">{parseError}</Text>
+              </Stack>
+            </Stack>
+            <Stack direction="row" spacing={1} flexWrap="wrap" className="shrink-0">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!canRetryParse}
+                onClick={() => {
+                  const retry = lastFailedFileRef.current;
+                  if (retry) void handleFile(retry);
+                }}
+              >
+                {UI_TEXT.IMPORT_PARSE_RETRY}
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={() => {
+                  setParseError(null);
+                  inputRef.current?.click();
+                }}
+              >
+                {UI_TEXT.IMPORT_PARSE_CHOOSE_ANOTHER}
+              </Button>
+            </Stack>
+          </Stack>
+        </SurfaceCard>
+      ) : null}
+
+      <div className="hidden md:contents">
+        <Section
+          title={GMAIL_UI_TEXT.SECTION_MANUAL}
+          titleId="import-manual-heading"
+          enter
+          enterDelay={2}
+        >
+          <Text variant="caption" className="-mt-1 block">
+            {GMAIL_UI_TEXT.SECTION_MANUAL_HINT}
+          </Text>
+          <ManualStatementDropzone {...manualDropzoneProps} />
+        </Section>
+
+        <ImportAddTransactionRow onOpen={() => setIsAddTransactionModalOpen(true)} />
+        {importTrustCards}
       </div>
 
       <TransactionModal open={isAddTransactionModalOpen} onClose={() => setIsAddTransactionModalOpen(false)} />
 
-      {/* Password-locked PDF — unlock in Review (manual upload and/or Gmail queue) */}
-      {showUnlockPanel && (
-        <section
-          ref={unlockPanelRef}
-          className="overflow-hidden rounded-3xl border border-amber-200/80 bg-white shadow-card dark:border-amber-500/30 dark:bg-card"
-          aria-labelledby="import-pdf-locked-heading"
-        >
-          <div className="flex flex-col gap-3 border-b border-amber-100 bg-amber-50/80 px-4 py-4 dark:border-amber-500/20 dark:bg-amber-500/10 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-            <h2
-              id="import-pdf-locked-heading"
-              className="flex items-center gap-2 text-lg font-semibold text-brand-deep"
+      {showUnlockPanel ? (
+        <div ref={unlockPanelRef}>
+        <Section
+          title={UI_TEXT.IMPORT_PDF_LOCKED_TITLE}
+          titleId="import-pdf-locked-heading"
+          titleClassName="hidden md:block"
+          enter
+          className="max-md:[&>div>div:first-child]:hidden"
+          actions={
+            <Stack
+              spacing={0.5}
+              alignItems="flex-end"
+              className="hidden min-w-0 md:flex"
             >
-              <ShieldLockIcon className="h-5 w-5 text-amber-700 dark:text-amber-300" />
-              {UI_TEXT.IMPORT_PDF_LOCKED_TITLE}
-            </h2>
-            <div className="flex min-w-0 flex-col items-start gap-1 sm:items-end">
-              {pdfLocked && file ? (
-                <span className="truncate text-xs font-medium text-on-surface-variant sm:max-w-70 sm:text-sm">{file.name}</span>
-              ) : null}
-              {!pdfLocked && activeGmailLocked ? (
-                <>
-                  <div className="flex flex-wrap items-center justify-start gap-1.5 sm:justify-end">
-                    <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-500/20 dark:text-amber-200">
-                      {GMAIL_UI_TEXT.IMPORT_GMAIL_FROM_LABEL}
-                    </span>
-                    <span className="inline-flex items-center rounded-full bg-primary-main/10 px-2 py-0.5 text-[11px] font-semibold text-primary-main dark:bg-primary-main/20 dark:text-primary-light">
-                      {activeGmailLocked.bankLabel || GMAIL_UI_TEXT.IMPORT_GMAIL_BANK_LABEL_FALLBACK}
-                    </span>
-                  </div>
-                  <span className="truncate text-xs font-medium text-on-surface-variant sm:max-w-70 sm:text-sm">
-                    {activeGmailLocked.filename}
-                  </span>
-                </>
-              ) : null}
-              <span className="text-[11px] font-medium text-amber-800/80 dark:text-amber-200/80">
-                {(pdfLocked ? UI_TEXT.IMPORT_PDF_LOCKED_WAITING : GMAIL_UI_TEXT.IMPORT_GMAIL_LOCKED_WAITING).replace(
-                  "{count}",
-                  String(unlockWaitingCount),
-                )}
-              </span>
+              <ImportPdfLockedSourceMeta
+                pdfLocked={pdfLocked}
+                fileName={file?.name}
+                gmailItem={activeGmailLocked}
+              />
+              <ImportLockedWaitingCount count={unlockWaitingCount} />
+            </Stack>
+          }
+        >
+          <SurfaceCard interactive={false} disableContentPadding className="!border-warning/35">
+            <div className="border-b border-warning/20 bg-warning-soft/60 px-3 py-2.5 md:hidden">
+              <Stack spacing={0.75} className="min-w-0">
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  alignItems="center"
+                  justifyContent="space-between"
+                  className="min-w-0 gap-2"
+                >
+                  <Stack direction="row" spacing={1} alignItems="center" className="min-w-0 flex-1">
+                    <ShieldLockIcon className="h-4 w-4 shrink-0 text-warning" aria-hidden />
+                    <Text
+                      variant="subtitle"
+                      component="h3"
+                      id="import-pdf-locked-heading"
+                      truncate
+                      className="!text-sm !font-semibold !text-brand-deep"
+                    >
+                      {UI_TEXT.IMPORT_PDF_LOCKED_TITLE}
+                    </Text>
+                  </Stack>
+                  <ImportLockedWaitingCount count={unlockWaitingCount} />
+                </Stack>
+                <ImportPdfLockedSourceMeta
+                  pdfLocked={pdfLocked}
+                  fileName={file?.name}
+                  gmailItem={activeGmailLocked}
+                  compact
+                />
+              </Stack>
             </div>
-          </div>
-
-          <div className="space-y-4 px-4 py-5 sm:px-6">
-            <p className="text-sm text-on-surface-variant dark:text-on-surface-variant">
+            <Stack
+              direction="row"
+              spacing={1}
+              alignItems="center"
+              className="hidden border-b border-warning/20 bg-warning-soft/60 px-4 py-3 md:flex sm:px-5"
+            >
+              <ShieldLockIcon className="h-5 w-5 shrink-0 text-warning" aria-hidden />
+              <Text variant="caption" className="!font-semibold !text-brand-deep">
+                {UI_TEXT.IMPORT_STEP_REVIEW}
+              </Text>
+            </Stack>
+            <Stack spacing={{ xs: 1.5, md: 2 }} className="px-3 py-3.5 sm:px-5 md:py-5">
+            <Text variant="body" color="muted" className="max-md:!text-xs max-md:leading-snug">
               {pdfLocked ? UI_TEXT.IMPORT_PDF_LOCKED_BODY : GMAIL_UI_TEXT.IMPORT_GMAIL_LOCKED_BODY}
-            </p>
+            </Text>
 
             <ProgressPercent
               value={unlockProgressPercent}
@@ -1567,28 +1652,33 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
             />
 
             {!pdfLocked && gmailLockedQueue.length > 1 ? (
-              <ul className="flex max-w-md flex-wrap gap-1.5" aria-label={GMAIL_UI_TEXT.IMPORT_GMAIL_LOCKED_QUEUE_ARIA}>
+              <Stack
+                component="ul"
+                direction="row"
+                spacing={0.75}
+                flexWrap="wrap"
+                className="max-w-md list-none p-0"
+                aria-label={GMAIL_UI_TEXT.IMPORT_GMAIL_LOCKED_QUEUE_ARIA}
+              >
                 {gmailLockedQueue.map((item, index) => (
-                  <li
-                    key={item.id}
-                    className={cn(
-                      "inline-flex max-w-full items-center gap-1 truncate rounded-md px-2 py-0.5 text-[11px] font-medium",
-                      index === 0
-                        ? "bg-amber-100 text-amber-900 dark:bg-amber-500/25 dark:text-amber-100"
-                        : "bg-surface-low text-on-surface-variant dark:text-on-surface-variant",
-                    )}
-                  >
-                    <span className="shrink-0 font-semibold text-primary-main dark:text-primary-light">
-                      {item.bankLabel || GMAIL_UI_TEXT.IMPORT_GMAIL_BANK_LABEL_FALLBACK}
-                    </span>
-                    <span className="truncate">{item.filename}</span>
+                  <li key={item.id} className="max-w-full min-w-0">
+                    <Chip
+                      as="span"
+                      size="sm"
+                      tone={index === 0 ? "warning" : "neutral"}
+                      selected={index === 0}
+                      title={item.filename}
+                      className="max-w-full"
+                    >
+                      {`${item.bankLabel || GMAIL_UI_TEXT.IMPORT_GMAIL_BANK_LABEL_FALLBACK} · ${item.filename}`}
+                    </Chip>
                   </li>
                 ))}
-              </ul>
+              </Stack>
             ) : null}
 
-            <div className="max-w-md space-y-2">
-              <label htmlFor="import-pdf-password" className="block text-sm font-semibold text-brand-deep">
+            <Stack spacing={1} className="max-w-md">
+              <label htmlFor="import-pdf-password" className="text-sm font-semibold text-brand-deep">
                 {UI_TEXT.IMPORT_PDF_PASSWORD_LABEL}
               </label>
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -1632,10 +1722,15 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
                     )}
                   </button>
                 </div>
-                <DialogPrimaryButton
+                  <DialogPrimaryButton
                   type="button"
                   loading={parsing || unlockingGmail}
-                  disabled={parsing || unlockingGmail || !pdfPassword.trim()}
+                  disabled={
+                    parsing ||
+                    unlockingGmail ||
+                    // Local PDF unlock still needs a typed password; Gmail unlock can use server env default.
+                    (pdfLocked && !pdfPassword.trim())
+                  }
                   onClick={handleUnlockSubmit}
                   className="sm:min-w-35"
                 >
@@ -1647,17 +1742,18 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
                   <span className="font-semibold text-brand-deep/80 dark:text-on-surface">
                     {GMAIL_UI_TEXT.IMPORT_GMAIL_PASSWORD_HINT_LABEL}:{" "}
                   </span>
-                  {activeGmailLocked.passwordHint || GMAIL_UI_TEXT.IMPORT_GMAIL_PASSWORD_HINT_FALLBACK}
+                  {activeGmailLocked.passwordHint || GMAIL_UI_TEXT.IMPORT_GMAIL_PASSWORD_HINT_FALLBACK}{" "}
+                  {GMAIL_UI_TEXT.PDF_PASSWORD_HINT}
                 </p>
               ) : null}
               {pdfPasswordError ? (
-                <p role="alert" className="text-sm text-expense">
+                <p role="alert" className="text-xs text-expense">
                   {pdfPasswordError}
                 </p>
               ) : null}
-            </div>
+            </Stack>
 
-            <div className="flex flex-wrap gap-2 pt-1">
+            <Stack direction="row" spacing={1} flexWrap="wrap" className="pt-1">
               {pdfLocked ? (
                 <>
                   <Button
@@ -1697,35 +1793,52 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
                   {GMAIL_UI_TEXT.IMPORT_GMAIL_LOCKED_SKIP}
                 </Button>
               )}
-            </div>
-          </div>
-        </section>
-      )}
+            </Stack>
+            </Stack>
+          </SurfaceCard>
+        </Section>
+        </div>
+      ) : null}
 
-      {/* Preview */}
-      {staging.length > 0 && (
-        <section
-          ref={previewRef}
-          className="overflow-hidden rounded-lg border border-outline-variant/60 bg-card shadow-card"
-        >
+      {staging.length > 0 ? (
+        <div ref={previewRef}>
+        <SurfaceCard interactive={false} disableContentPadding enter>
           <div
             role="status"
-            className="border-b border-primary-main/15 bg-primary-soft/40 px-4 py-3 text-sm font-semibold text-brand-deep sm:px-6"
+            className="border-b border-primary-main/15 bg-primary-soft/40 px-4 py-3 sm:px-6"
           >
-            {UI_TEXT.IMPORT_READY_TO_REVIEW.replace("{count}", String(staging.length))}
+            <Text variant="body" className="!text-sm !font-semibold">
+              {UI_TEXT.IMPORT_READY_TO_REVIEW.replace("{count}", String(staging.length))}
+            </Text>
           </div>
-          <div className="flex flex-col gap-3 border-b border-outline-variant/60 bg-card px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-            <h2 className="flex items-center gap-2 text-lg font-semibold text-brand-deep">
-              <ListAltIcon className="h-5 w-5 text-primary-main" />
-              {UI_TEXT.IMPORT_PREVIEW_TITLE}
-            </h2>
-            <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-on-surface-variant sm:gap-3 sm:text-sm">
-              <span>
+          <Stack
+            direction={{ xs: "column", sm: "row" }}
+            spacing={1.5}
+            alignItems={{ sm: "center" }}
+            justifyContent="space-between"
+            className="border-b border-outline-variant/60 px-4 py-4 sm:px-6"
+          >
+            <Stack direction="row" spacing={1} alignItems="center">
+              <ListAltIcon className="h-5 w-5 shrink-0 text-primary-main" aria-hidden />
+              <Text variant="title" component="h2">
+                {UI_TEXT.IMPORT_PREVIEW_TITLE}
+              </Text>
+            </Stack>
+            <Stack
+              direction="row"
+              spacing={{ xs: 1, sm: 1.5 }}
+              flexWrap="wrap"
+              alignItems="center"
+              className="text-xs sm:text-sm"
+            >
+              <Text variant="caption" className="!font-medium">
                 {UI_TEXT.IMPORT_AUTO_MAPPING}{" "}
                 <span className="font-semibold text-income">{UI_TEXT.IMPORT_AUTO_MAPPING_ACTIVE}</span>
-              </span>
+              </Text>
               <span className="hidden h-4 w-px bg-outline-variant sm:block" aria-hidden />
-              <span>{UI_TEXT.IMPORT_TRANSACTIONS_FOUND.replace("{count}", String(staging.length))}</span>
+              <Text variant="caption" className="!font-medium">
+                {UI_TEXT.IMPORT_TRANSACTIONS_FOUND.replace("{count}", String(staging.length))}
+              </Text>
               <button
                 type="button"
                 onClick={() => setAllSelected(true)}
@@ -1740,44 +1853,49 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
               >
                 {UI_TEXT.IMPORT_DESELECT_ALL}
               </button>
-            </div>
-          </div>
+            </Stack>
+          </Stack>
 
           {duplicateCount > 0 ? (
-            <div
-              role="status"
-              className="flex items-start gap-3 border-b border-warning/30 bg-warning-soft px-4 py-3 text-sm text-brand-deep sm:px-6"
+            <Stack
+              direction="row"
+              spacing={1.5}
+              alignItems="flex-start"
+              className="border-b border-warning/30 bg-warning-soft px-4 py-3 sm:px-6"
+              component="div"
             >
-              <WarningIcon className="mt-0.5 h-5 w-5 shrink-0 text-warning" />
-              <p className="font-medium">
+              <WarningIcon className="mt-0.5 h-5 w-5 shrink-0 text-warning" aria-hidden />
+              <Text variant="body" className="!font-medium">
                 {selectedDuplicateCount > 0
                   ? UI_TEXT.IMPORT_DUPLICATE_BANNER.replace("{count}", String(duplicateCount)).replace(
                       "{selected}",
                       String(selectedDuplicateCount),
                     )
                   : UI_TEXT.IMPORT_DUPLICATE_BANNER_NONE_SELECTED.replace("{count}", String(duplicateCount))}
-              </p>
-            </div>
+              </Text>
+            </Stack>
           ) : null}
 
           {aiDuplicateCount > 0 ? (
-            <div
-              role="status"
-              className="flex items-start gap-3 border-b border-info/30 bg-info-soft px-4 py-3 text-sm text-brand-deep sm:px-6"
+            <Stack
+              direction="row"
+              spacing={1.5}
+              alignItems="flex-start"
+              className="border-b border-info/30 bg-info-soft px-4 py-3 sm:px-6"
+              component="div"
             >
-              <WarningIcon className="mt-0.5 h-5 w-5 shrink-0 text-info" />
-              <p className="font-medium">
+              <WarningIcon className="mt-0.5 h-5 w-5 shrink-0 text-info" aria-hidden />
+              <Text variant="body" className="!font-medium">
                 {selectedAiDuplicateCount > 0
                   ? UI_TEXT.IMPORT_AI_DUPLICATE_BANNER.replace("{count}", String(aiDuplicateCount)).replace(
                       "{selected}",
                       String(selectedAiDuplicateCount),
                     )
                   : UI_TEXT.IMPORT_AI_DUPLICATE_BANNER_NONE_SELECTED.replace("{count}", String(aiDuplicateCount))}
-              </p>
-            </div>
+              </Text>
+            </Stack>
           ) : null}
 
-          {/* Exception triage filter pills */}
           <div
             role="radiogroup"
             aria-label={DESIGN_SYSTEM_UI.IMPORT_FILTER_ARIA}
@@ -1809,34 +1927,24 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
             ).map((pill) => {
               const active = triageFilter === pill.id;
               return (
-                <button
+                <Chip
                   key={pill.id}
                   type="button"
                   role="radio"
                   aria-checked={active}
+                  size="sm"
+                  tone="brand"
+                  selected={active}
                   onClick={() => setTriageFilter(pill.id)}
-                  className={cn(
-                    "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-colors duration-fast ease-standard",
-                    active
-                      ? "bg-primary-light text-white shadow-card"
-                      : "border border-outline-variant/60 bg-card text-on-surface-variant hover:text-brand-deep",
-                  )}
+                  className={cn(!active && "!bg-card !text-on-surface-variant")}
                 >
-                  <span>{pill.label}</span>
-                  <span
-                    className={cn(
-                      "rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums",
-                      active ? "bg-white/20 text-white" : "bg-surface-low text-brand-deep",
-                    )}
-                  >
-                    {pill.count}
-                  </span>
-                </button>
+                  {`${pill.label} (${pill.count})`}
+                </Chip>
               );
             })}
           </div>
 
-          <div className="hidden lg:block">
+          <DesktopOnly>
             <ImportPreviewTable
               rows={filteredStaging}
               duplicateKeys={duplicateKeys}
@@ -1849,31 +1957,36 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
                   : DESIGN_SYSTEM_UI.IMPORT_FILTER_EMPTY
               }
             />
-          </div>
+          </DesktopOnly>
 
-          <div className="space-y-2 p-3 pb-28 lg:hidden">
-            {filteredMobileStaging.length === 0 ? (
-              <p className="py-8 text-center text-sm text-on-surface-variant">
-                {triageFilter === IMPORT_TRIAGE_FILTERS.ALL
-                  ? DESIGN_SYSTEM_UI.EMPTY_TABLE
-                  : DESIGN_SYSTEM_UI.IMPORT_FILTER_EMPTY}
-              </p>
-            ) : (
-              filteredMobileStaging.map((row) => (
-                <ImportPreviewRow
-                  key={row.key}
-                  row={row}
-                  isDuplicate={duplicateKeys.has(row.key)}
-                  duplicateReason={duplicateKeys.get(row.key)}
-                  onToggle={handleToggle}
-                  onRowChange={handleRowChange}
-                  variant="card"
-                />
-              ))
-            )}
-          </div>
+          <MobileOnly>
+            <Stack spacing={1} className="p-3 pb-28">
+              {filteredMobileStaging.length === 0 ? (
+                <Text variant="body" color="muted" className="py-8 text-center">
+                  {triageFilter === IMPORT_TRIAGE_FILTERS.ALL
+                    ? DESIGN_SYSTEM_UI.EMPTY_TABLE
+                    : DESIGN_SYSTEM_UI.IMPORT_FILTER_EMPTY}
+                </Text>
+              ) : (
+                filteredMobileStaging.map((row) => (
+                  <ImportPreviewRow
+                    key={row.key}
+                    row={row}
+                    isDuplicate={duplicateKeys.has(row.key)}
+                    duplicateReason={duplicateKeys.get(row.key)}
+                    onToggle={handleToggle}
+                    onRowChange={handleRowChange}
+                    variant="card"
+                  />
+                ))
+              )}
+            </Stack>
+          </MobileOnly>
 
-          <div className="sticky bottom-0 z-20 flex flex-col gap-4 border-t border-outline-variant/60 bg-card/95 px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur-md sm:px-6 lg:static lg:bg-card lg:pb-4 lg:backdrop-blur-none">
+          <Stack
+            spacing={2}
+            className="sticky bottom-0 z-20 border-t border-outline-variant/60 bg-card/95 px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur-md sm:px-6 lg:static lg:bg-card lg:pb-4 lg:backdrop-blur-none"
+          >
             {(importing || importProgress) && importProgress ? (
               <div className="w-full space-y-2">
                 <ProgressPercent
@@ -1988,42 +2101,24 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
                   <Button
                     onClick={() => void handleImport()}
                     variant="primary"
+                    size="md"
                     loading={
                       importing ||
                       (streamJobSnapshot?.status === IMPORT_JOB_STATUS.STREAMING &&
                         !isStaleStreamingJob(streamJobSnapshot))
                     }
-                    className="sm:min-w-40"
+                    className="w-full min-h-11 font-semibold shadow-card sm:min-w-44"
+                    aria-label={UI_TEXT.IMPORT_STEP_FINISH}
                   >
                     {UI_TEXT.IMPORT_ITEMS.replace("{count}", String(selectedCount))}
                   </Button>
                 )}
               </div>
             </div>
-          </div>
-        </section>
-      )}
-
-      {/* Info cards */}
-      {staging.length === 0 && !parsing && !showUnlockPanel && (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3 md:gap-6">
-          <InfoCard
-            icon={<HealthAndSafetyIcon className="h-6 w-6" />}
-            title={UI_TEXT.IMPORT_PRIVACY_TITLE}
-            body={UI_TEXT.IMPORT_PRIVACY_BODY}
-          />
-          <InfoCard
-            icon={<BoltIcon className="h-6 w-6" />}
-            title={UI_TEXT.IMPORT_AI_CAT_TITLE}
-            body={UI_TEXT.IMPORT_AI_CAT_BODY}
-          />
-          <InfoCard
-            icon={<VisibilityIcon className="h-6 w-6" />}
-            title={UI_TEXT.IMPORT_SAFE_SYNC_TITLE}
-            body={UI_TEXT.IMPORT_SAFE_SYNC_BODY}
-          />
+          </Stack>
+        </SurfaceCard>
         </div>
-      )}
+      ) : null}
 
       <ConfirmDialog
         open={showCleanupDialog}
@@ -2034,16 +2129,121 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
         confirmLabel={UI_TEXT.DELETE}
         danger
       />
-    </div>
+    </PageShell>
   );
 }
 
-function InfoCard({ icon, title, body }: { icon: ReactNode; title: string; body: string }) {
+type ManualStatementDropzoneProps = {
+  dragOver: boolean;
+  setDragOver: (value: boolean) => void;
+  onDrop: (event: DragEvent<HTMLDivElement>) => void;
+  onInputChange: (event: ChangeEvent<HTMLInputElement>) => void;
+  parsing: boolean;
+  parseProgress: { visible: boolean; percent: number; label: string };
+  inputRef: React.RefObject<HTMLInputElement | null>;
+  file: File | null;
+  /** Slightly shorter vertical padding on phone. */
+  compact?: boolean;
+};
+
+function ManualStatementDropzone({
+  dragOver,
+  setDragOver,
+  onDrop,
+  onInputChange,
+  parsing,
+  parseProgress,
+  inputRef,
+  file,
+  compact = false,
+}: ManualStatementDropzoneProps) {
   return (
-    <div className="space-y-2 rounded-lg border border-outline-variant/60 bg-card p-card-pad shadow-card">
-      <div className="text-primary-main">{icon}</div>
-      <h4 className="text-sm font-bold text-brand-deep">{title}</h4>
-      <p className="text-xs leading-relaxed text-on-surface-variant sm:text-sm">{body}</p>
-    </div>
+    <SurfaceCard
+      interactive
+      disableContentPadding
+      className={cn(
+        "group !border !border-dashed !bg-card/80 transition-colors duration-fast ease-standard",
+        dragOver
+          ? "!border-primary-main !bg-primary-soft/40"
+          : "!border-outline-variant hover:!border-primary-main/50 hover:!bg-card",
+        (parsing || parseProgress.visible) && "pointer-events-none opacity-70",
+      )}
+    >
+      <div
+        className={cn(
+          "cursor-pointer px-4 text-center",
+          compact ? "py-8 sm:py-10" : "py-10 sm:py-14",
+        )}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragOver(true);
+        }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={onDrop}
+        onClick={() => inputRef.current?.click()}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            inputRef.current?.click();
+          }
+        }}
+      >
+        <input ref={inputRef} type="file" accept=".csv,.pdf,.xlsx" onChange={onInputChange} className="hidden" />
+        {parseProgress.visible ? (
+          <div className="mx-auto w-full max-w-sm px-2">
+            <ProgressPercent
+              value={parseProgress.percent}
+              label={parseProgress.label || UI_TEXT.IMPORT_PARSING}
+              ariaLabel={UI_TEXT.IMPORT_PROGRESS_ARIA}
+            />
+          </div>
+        ) : (
+          <>
+            <div
+              className={cn(
+                "mx-auto mb-4 flex items-center justify-center rounded-2xl bg-primary-main/5 text-primary-main transition-transform duration-300 group-hover:scale-110",
+                compact ? "h-14 w-14 sm:h-16 sm:w-16" : "h-16 w-16 sm:h-20 sm:w-20",
+              )}
+            >
+              <CloudUploadIcon className={cn(compact ? "h-9 w-9 sm:h-10 sm:w-10" : "h-10 w-10 sm:h-12 sm:w-12")} />
+            </div>
+            <Text variant="title" component="h3" className={compact ? "!text-base sm:!text-lg" : undefined}>
+              {file ? <span className="break-all">{file.name}</span> : UI_TEXT.UPLOAD_DROP_HINT}
+            </Text>
+            <Text variant="body" color="muted" className="mt-1 block text-sm">
+              {UI_TEXT.UPLOAD_BROWSE_HINT.replace("{maxMb}", String(maxFileMb()))}
+            </Text>
+            <Stack direction="row" spacing={1} flexWrap="wrap" justifyContent="center" className="mt-4">
+              {[UI_TEXT.IMPORT_EXT_CSV, UI_TEXT.IMPORT_EXT_XLSX, UI_TEXT.IMPORT_EXT_PDF].map((ext) => (
+                <Chip key={ext} as="span" size="sm" tone="neutral" className="uppercase tracking-wide">
+                  {ext}
+                </Chip>
+              ))}
+            </Stack>
+          </>
+        )}
+      </div>
+    </SurfaceCard>
   );
 }
+
+function ImportAddTransactionRow({ onOpen }: { onOpen: () => void }) {
+  return (
+    <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} alignItems="center" justifyContent="center">
+      <Text variant="label">{UI_TEXT.AUTH_OR}</Text>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={onOpen}
+        className="min-h-11 w-full max-w-xs sm:w-auto"
+        leftIcon={<AddIcon className="h-4 w-4" />}
+      >
+        {UI_TEXT.ADD_TRANSACTION}
+      </Button>
+    </Stack>
+  );
+}
+

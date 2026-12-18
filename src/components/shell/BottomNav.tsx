@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-import { DESIGN_SYSTEM_UI, RESPONSIVE, SHELL_LAYOUT, UI_TEXT } from "@constants";
+import { DESIGN_SYSTEM_UI, ICON_SYSTEM, RESPONSIVE, SHELL_LAYOUT, UI_TEXT } from "@constants";
 
 import { isPrimaryNavPathActive } from "@constants/routes";
 
@@ -36,11 +36,13 @@ export function BottomNav({ onFabClick }: BottomNavProps) {
         aria-label={item.label}
         aria-current={isActive ? "page" : undefined}
         className={cn(
-          "flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors",
+          "flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 text-[10px] font-medium",
+          ICON_SYSTEM.NAV_ITEM_CLASS,
+          ICON_SYSTEM.TRANSITION_CLASS,
           isActive ? "text-primary-main" : "text-on-surface-variant",
         )}
       >
-        <Icon className={cn("h-5 w-5", isActive && "scale-105")} />
+        <Icon className={cn("h-5 w-5", ICON_SYSTEM.TRANSITION_CLASS, isActive && "scale-105")} />
         <span className="leading-none">{item.label}</span>
       </Link>
     );

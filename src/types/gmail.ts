@@ -9,6 +9,8 @@ export interface GmailConnectionStatus {
   expiresAt?: number | null;
   autoSyncEnabled?: boolean;
   autoSyncIntervalHours?: number;
+  /** True when server has GMAIL_STATEMENT_PDF_PASSWORD(S) — unlock can proceed without typing. */
+  hasDefaultPdfPassword?: boolean;
 }
 
 export interface GmailSyncOptions {
@@ -75,5 +77,11 @@ export interface GmailUnlockAttachmentRequest {
   messageId: string;
   attachmentId: string;
   filename?: string;
-  pdfPassword: string;
+  /** Optional typed override; server also derives from this email's instructions. */
+  pdfPassword?: string;
+  /** Locked-queue hint metadata — helps derivation if message refetch is slow. */
+  subject?: string;
+  from?: string;
+  bankLabel?: string;
+  passwordHint?: string;
 }

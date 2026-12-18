@@ -9,6 +9,8 @@ export interface TransactionItemProps {
   formatCurrency: (n: number) => string;
   onClick?: () => void;
   className?: string;
+  /** `feed` = calendar / mobile groups; `panel` = inside another card (analytics, dashboard). */
+  layout?: "feed" | "panel";
 }
 
 /** Stitch transactions-feed row (circular icon tile). */
@@ -17,13 +19,16 @@ export function TransactionItem({
   formatCurrency,
   onClick,
   className,
+  layout = "feed",
 }: TransactionItemProps) {
+  const inPanel = layout === "panel";
   return (
     <TransactionListRow
       transaction={transaction}
       formatCurrency={formatCurrency}
       onClick={onClick}
-      variant="list"
+      variant={inPanel ? "recent" : "list"}
+      surface={inPanel ? "plain" : "card"}
       className={className}
     />
   );

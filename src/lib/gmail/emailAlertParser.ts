@@ -19,6 +19,7 @@ import {
   INCOME_CATEGORIES,
 } from "@constants";
 
+import { extractCardIdentity } from "@utils/cardIdentity";
 import { resolveCategoryName } from "@utils/categoryNormalize";
 import { todayStorage, toStorageDate } from "@utils/dateUtils";
 import { inferPaymentModeFromText, resolvePaymentMode } from "@utils/paymentModeInference";
@@ -121,10 +122,20 @@ function withResolvedMode(
   contextText: string,
 ): ParsedStatementTransaction {
   const paymentMode = resolvePaymentMode(row.paymentMode ?? row.mode, contextText, row.title, row.description);
+  const card = extractCardIdentity(
+    contextText,
+    row.title,
+    row.description,
+    row.cardIssuer,
+    row.cardLast4,
+  );
   return {
     ...row,
     paymentMode,
     mode: paymentMode,
+    cardIssuer: row.cardIssuer || card.cardIssuer,
+    cardLast4: row.cardLast4 || card.cardLast4,
+    cardKind: row.cardKind || card.cardKind,
   };
 }
 
@@ -154,6 +165,7 @@ export function parseAlertEmailRegex(
 
   const date = parseDate(emailDate);
   const category = resolveAlertCategory(merchant, type);
+  const card = extractCardIdentity(subject, bodyText);
 
   return {
     title: merchant,
@@ -166,6 +178,9 @@ export function parseAlertEmailRegex(
     imported: true,
     description: merchant,
     mode: paymentMode,
+    cardIssuer: card.cardIssuer,
+    cardLast4: card.cardLast4,
+    cardKind: card.cardKind,
   };
 }
 

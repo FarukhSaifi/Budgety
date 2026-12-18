@@ -26,29 +26,48 @@ import {
   DATE_CONSTANTS,
   DEFAULT_VALUES,
   DISPLAY_LIMITS,
+  DS_SPACING,
   MONTHS,
   PERCENTAGE_THRESHOLDS,
+  SHELL_LAYOUT,
   TRANSACTION_TYPES,
-  PAGE_LAYOUT,
   UI_TEXT,
   VIEW_PERIODS,
 } from "@constants";
 
-import { Badge, Button, EmptyState, PageHeader, ProgressBar } from "@common";
+import { PeriodShiftPill } from "@common";
 
+
+import {
+  Chip,
+  DsGrid,
+  DsGridItem,
+  Button,
+  EmptyState,
+  MobileOnly,
+  PageShell,
+  ProgressBar,
+  Section,
+  SegmentedTabs,
+  SkeletonBlock,
+  Stack,
+  SurfaceCard,
+  Text,
+} from "@ui";
+
+import { DashboardWidget } from "@components/features/dashboard/DashboardWidget";
+import { TransactionPanelList } from "@components/features/transactions/TransactionPanelList";
 import {
   AccountBalanceWalletIcon,
   AddIcon,
   ArrowDownwardIcon,
   ArrowUpwardIcon,
   CheckCircleIcon,
-  DownloadIcon,
   FilterListIcon,
   HealthAndSafetyIcon,
   HelpOutlineIcon,
   LightbulbIcon,
   SavingsIcon,
-  SearchIcon,
   ShoppingCartIcon,
   ShowChartIcon,
   TrendingUpIcon,
@@ -59,10 +78,15 @@ import {
   BudgetItemCard,
   DonutChartCard,
   FilterPills,
-  SegmentedTabs,
-  TransactionItem,
 } from "@components/mobile";
+import { AnalyticsDesktopPageHeader } from "@components/screens/analytics/AnalyticsDesktopPageHeader";
 import { daysElapsedInMonth, formatDelta } from "@components/screens/analytics/analyticsHelpers";
+import {
+  AnalyticsBoardSection,
+  AnalyticsChartWidget,
+  AnalyticsMetricCard,
+} from "@components/screens/analytics/analyticsLayoutPrimitives";
+import { AnalyticsMobilePageHeader } from "@components/screens/analytics/AnalyticsMobilePageHeader";
 import { ReportsInsightsPanel } from "@components/screens/analytics/ReportsInsightsPanel";
 import { BudgetModal } from "@components/screens/budgets/BudgetModal";
 import { PeriodPicker } from "@components/shell/PeriodPicker";
@@ -81,6 +105,7 @@ import { exportChartData, exportTaxAuditReport } from "@utils/exportUtils";
 import { buildRollingMonthTrend } from "@utils/periodFilter";
 import { percentChange } from "@utils/transactionFilters";
 
+import { chartAxisTickStyle } from "@/lib/chartTypography";
 import { CHART_THEME_COLORS } from "@/lib/theme";
 import type { AnalyticsTab, Budget, ViewPeriod } from "@/types";
 
@@ -99,6 +124,7 @@ export function AnalyticsScreen() {
   const navigateToTab = useAppNavigation();
   const searchParams = useSearchParams();
   const transactions = useAppSelector((s) => s.transactions.items);
+  const txStatus = useAppSelector((s) => s.transactions.status);
   const budgets = useAppSelector((s) => s.budgets.items);
   const goals = useAppSelector((s) => s.goals.items);
   const bills = useAppSelector((s) => s.bills.items);
@@ -134,7 +160,15 @@ export function AnalyticsScreen() {
 
   const current = useBudgetCalculations(transactions, viewPeriod, selectedMonth, selectedYear);
 
-  const { previousPeriod, setPeriod } = useUiPeriod();
+  const {
+    previousPeriod,
+    setPeriod,
+    periodLabel,
+    canShiftPeriod,
+    shiftPeriod,
+    shiftPrevLabel,
+    shiftNextLabel,
+  } = useUiPeriod();
   const navigateToCategory = useNavigateToCategoryTransactions();
 
   const handleTrendMonthKey = useCallback(
@@ -171,7 +205,7 @@ export function AnalyticsScreen() {
   const spendDelta = percentChange(current.totalExpense, previous.totalExpense);
   const incomeDelta = percentChange(current.totalIncome, previous.totalIncome);
 
-  /** All-time running balance — same pattern as Dashboard SummaryCards. */
+  /** All-time running balance for cash-flow outlook. */
   const currentBalance = useMemo(() => {
     const allIncome = transactions
       .filter((t) => t.type === TRANSACTION_TYPES.INCOME)
@@ -458,346 +492,401 @@ export function AnalyticsScreen() {
     );
   };
 
+  const mobilePeriodControl = canShiftPeriod ? (
+    <PeriodShiftPill
+      size="xs"
+      className={SHELL_LAYOUT.MOBILE_PERIOD_SHIFT_PILL_CLASS}
+      label={periodLabel}
+      canShift={canShiftPeriod}
+      onPrev={() => shiftPeriod(-1)}
+      onNext={() => shiftPeriod(1)}
+      prevLabel={shiftPrevLabel}
+      nextLabel={shiftNextLabel}
+    />
+  ) : (
+    <PeriodPicker variant="chip" align="right" />
+  );
+
+  const openReportsTab = () => setTab("reports");
+  const handleTaxExport = () => exportTaxAuditReport(transactions);
+
   return (
-    <div className={cn("mx-auto", PAGE_LAYOUT.MAX_WIDTH_CLASS, PAGE_LAYOUT.SECTION_GAP_CLASS)}>
-      <PageHeader
-        title={UI_TEXT.ANALYTICS_AND_REPORTS}
-        trailing={
-          <button
-            type="button"
-            className="flex h-11 w-11 items-center justify-center rounded-full border border-outline-variant bg-card"
-            aria-label={UI_TEXT.EXPORT_DATA}
-            onClick={() => setTab("reports")}
-          >
-            <DownloadIcon className="h-5 w-5" />
-          </button>
-        }
+    <PageShell>
+      <MobileOnly>
+        <AnalyticsMobilePageHeader
+          periodControl={mobilePeriodControl}
+          search={search}
+          onSearchChange={setSearch}
+          onOpenReports={openReportsTab}
+          onTaxExport={handleTaxExport}
+        />
+      </MobileOnly>
+
+      <AnalyticsDesktopPageHeader
+        search={search}
+        onSearchChange={setSearch}
+        onOpenReports={openReportsTab}
+        onTaxExport={handleTaxExport}
       />
 
-      <div className="hidden items-center justify-end gap-3 md:flex">
-        <label className="input-pill-focus flex items-center gap-2 rounded-full border border-outline-variant bg-surface-low px-3 py-2 transition-[box-shadow,border-color] focus-within:border-primary-main/40 focus-within:ring-2 focus-within:ring-primary-main/30">
-          <SearchIcon className="h-4 w-4 shrink-0 text-on-surface-variant" />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={UI_TEXT.SEARCH_ANALYTICS}
-            className="w-48 appearance-none bg-transparent text-sm text-brand-deep outline-none ring-0 placeholder:text-on-surface-variant focus:outline-none focus:ring-0 focus-visible:outline-none"
-          />
-        </label>
-        <Button
-          size="sm"
-          variant="secondary"
-          leftIcon={<DownloadIcon className="h-4 w-4" />}
-          onClick={() => setTab("reports")}
-        >
-          {UI_TEXT.REPORTS_TAB}
-        </Button>
-        <Button
-          size="sm"
-          variant="secondary"
-          leftIcon={<DownloadIcon className="h-4 w-4" />}
-          onClick={() => exportTaxAuditReport(transactions)}
-        >
-          {UI_TEXT.TAX_EXPORT}
-        </Button>
-      </div>
-
-      <div className="md:hidden">
-        <label className="input-pill-focus flex items-center gap-2 rounded-full border border-outline-variant bg-card px-3 py-2.5 shadow-card transition-[box-shadow,border-color] focus-within:border-primary-main/40 focus-within:ring-2 focus-within:ring-primary-main/30">
-          <SearchIcon className="h-4 w-4 shrink-0 text-on-surface-variant" />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={UI_TEXT.SEARCH_ANALYTICS}
-            className="w-full appearance-none bg-transparent text-sm text-brand-deep outline-none ring-0 placeholder:text-on-surface-variant focus:outline-none focus:ring-0 focus-visible:outline-none"
-          />
-        </label>
-      </div>
-
       <SegmentedTabs
+        ariaLabel={UI_TEXT.ANALYTICS}
+        variant="compact"
         value={tab}
         onChange={setTab}
         options={[
-          { value: "overview", label: UI_TEXT.OVERVIEW },
-          { value: "income", label: UI_TEXT.INCOME },
-          { value: "outcome", label: UI_TEXT.OUTCOME },
-          { value: "budget", label: UI_TEXT.BUDGET },
-          { value: "reports", label: UI_TEXT.REPORTS_TAB },
+          { value: "overview", label: UI_TEXT.OVERVIEW, tone: "brand" },
+          { value: "income", label: UI_TEXT.INCOME, tone: "income" },
+          { value: "outcome", label: UI_TEXT.OUTCOME, tone: "expense" },
+          { value: "budget", label: UI_TEXT.BUDGET, tone: "brand" },
+          { value: "reports", label: UI_TEXT.REPORTS_TAB, tone: "brand" },
         ]}
       />
 
+      {searchLower ? (
+        <Chip
+          as="span"
+          tone="brand"
+          size="md"
+          role="status"
+          className="w-full justify-center sm:w-auto sm:justify-start"
+        >
+          {DESIGN_SYSTEM_UI.ANALYTICS_FILTER_ACTIVE.replace("{query}", search.trim())}
+        </Chip>
+      ) : null}
+
       {tab === "overview" && (
-        <>
-          <article className="rounded-2xl border border-white/60 bg-card/80 p-4 shadow-card backdrop-blur-sm md:p-5">
-            <div className="mb-1 flex items-center gap-2">
-              <ShowChartIcon className="h-5 w-5 text-primary-main" />
-              <h3 className="text-base font-semibold text-brand-deep">{UI_TEXT.CASH_FLOW_FORECAST}</h3>
-            </div>
-            <p className="mb-4 text-sm text-on-surface-variant">{UI_TEXT.CASH_FLOW_FORECAST_SUBTITLE}</p>
-            <div className="grid grid-cols-3 gap-3">
-              <div className="rounded-xl bg-surface-low/80 px-3 py-2.5">
-                <p className="text-[11px] uppercase tracking-wide text-on-surface-variant">Avg income</p>
-                <p className="mt-0.5 text-sm font-bold tabular-nums text-income">
-                  {UI_TEXT.INCOME_SYMBOL}
-                  {CURRENCY_SYMBOL}
-                  {formatCurrency(cashFlowForecast.avgIncome)}
-                </p>
-              </div>
-              <div className="rounded-xl bg-surface-low/80 px-3 py-2.5">
-                <p className="text-[11px] uppercase tracking-wide text-on-surface-variant">Avg spend</p>
-                <p className="mt-0.5 text-sm font-bold tabular-nums text-expense">
-                  {UI_TEXT.EXPENSE_SYMBOL}
-                  {CURRENCY_SYMBOL}
-                  {formatCurrency(cashFlowForecast.avgExpense)}
-                </p>
-              </div>
-              <div className="rounded-xl bg-surface-low/80 px-3 py-2.5">
-                <p className="text-[11px] uppercase tracking-wide text-on-surface-variant">Avg net</p>
-                <p
-                  className={`mt-0.5 text-sm font-bold tabular-nums ${
-                    cashFlowForecast.avgNet >= 0 ? "text-income" : "text-expense"
-                  }`}
-                >
-                  {cashFlowForecast.avgNet >= 0 ? UI_TEXT.INCOME_SYMBOL : UI_TEXT.EXPENSE_SYMBOL}
-                  {CURRENCY_SYMBOL}
-                  {formatCurrency(Math.abs(cashFlowForecast.avgNet))}
-                </p>
-              </div>
-            </div>
-            <ul className="mt-4 space-y-2">
-              {cashFlowForecast.outlook.map((point) => (
-                <li
-                  key={point.label}
-                  className="flex items-center justify-between rounded-xl bg-primary-soft/20 px-3 py-2 text-sm"
-                >
-                  <span className="font-medium text-brand-deep">{point.label}</span>
-                  <span
-                    className={
-                      point.projectedNet >= 0
-                        ? "font-semibold tabular-nums text-income"
-                        : "font-semibold tabular-nums text-expense"
+        <Stack spacing={{ xs: 2, md: 2.5 }} fullWidth className="min-w-0">
+          <AnalyticsBoardSection
+            title={DESIGN_SYSTEM_UI.ANALYTICS_BOARD_KEY_METRICS}
+            subtitle={periodLabel}
+            titleId="analytics-overview-heading"
+            enter
+          >
+          <DsGrid className="items-stretch">
+            {txStatus === "loading" ? (
+              <>
+                {[0, 1, 2, 3].map((i) => (
+                  <DsGridItem key={i} size={{ xs: 12, sm: 6, xl: 3 }}>
+                    <SkeletonBlock className="!h-36" label={DESIGN_SYSTEM_UI.CHART_LOADING} />
+                  </DsGridItem>
+                ))}
+              </>
+            ) : (
+              <>
+                <DsGridItem size={{ xs: 12, sm: 6, xl: 3 }}>
+                  <AnalyticsMetricCard
+                    label={UI_TEXT.CURRENT_BALANCE}
+                    value={`${CURRENCY_SYMBOL}${formatCurrency(currentBalance)}`}
+                    hint={UI_TEXT.CURRENT_BALANCE_HINT}
+                    icon={
+                      <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-soft text-primary-main">
+                        <AccountBalanceWalletIcon className="h-5 w-5" />
+                      </span>
                     }
-                  >
-                    {point.projectedNet >= 0 ? UI_TEXT.INCOME_SYMBOL : UI_TEXT.EXPENSE_SYMBOL}
-                    {CURRENCY_SYMBOL}
-                    {formatCurrency(Math.abs(point.projectedNet))}
+                  />
+                </DsGridItem>
+                <DsGridItem size={{ xs: 12, sm: 6, xl: 3 }}>
+                  <AnalyticsMetricCard
+                    label={UI_TEXT.NET_SAVINGS}
+                    value={`${CURRENCY_SYMBOL}${formatCurrency(netSavings)}`}
+                    hint={`${UI_TEXT.VS_LAST_MONTH} ${CURRENCY_SYMBOL}${formatCurrency(prevNetSavings)}`}
+                    icon={
+                      <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-tertiary/10 text-tertiary">
+                        <TrendingUpIcon className="h-5 w-5" />
+                      </span>
+                    }
+                    topRight={
+                      formatDelta(netDelta) ? (
+                        <Chip
+                          as="span"
+                          tone={netDelta != null && netDelta >= 0 ? "success" : "expense"}
+                          size="sm"
+                          leftIcon={
+                            netDelta != null && netDelta >= 0 ? (
+                              <ArrowUpwardIcon className="h-3 w-3" />
+                            ) : (
+                              <ArrowDownwardIcon className="h-3 w-3" />
+                            )
+                          }
+                        >
+                          {formatDelta(netDelta)}
+                        </Chip>
+                      ) : null
+                    }
+                  />
+                </DsGridItem>
+                <DsGridItem size={{ xs: 12, sm: 6, xl: 3 }}>
+                  <AnalyticsMetricCard
+                    label={UI_TEXT.MONTHLY_SPEND}
+                    value={`${CURRENCY_SYMBOL}${formatCurrency(current.totalExpense)}`}
+                    hint={`${UI_TEXT.VS_LAST_MONTH} ${CURRENCY_SYMBOL}${formatCurrency(previous.totalExpense)}`}
+                    icon={
+                      <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-expense/10 text-expense">
+                        <ShoppingCartIcon className="h-5 w-5" />
+                      </span>
+                    }
+                    topRight={
+                      formatDelta(spendDelta) ? (
+                        <Chip as="span" tone={spendDelta != null && spendDelta <= 0 ? "success" : "expense"} size="sm">
+                          {formatDelta(spendDelta)}
+                        </Chip>
+                      ) : null
+                    }
+                  />
+                </DsGridItem>
+                <DsGridItem size={{ xs: 12, sm: 6, xl: 3 }}>
+                  <AnalyticsMetricCard
+                    label={UI_TEXT.BUDGET_HEALTH}
+                    value={`${budgetHealthPct}%`}
+                    icon={
+                      <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-soft text-primary-main">
+                        <HealthAndSafetyIcon className="h-5 w-5" />
+                      </span>
+                    }
+                    topRight={
+                      <Chip
+                        as="span"
+                        tone={
+                          budgetHealthStatus === UI_TEXT.AT_RISK
+                            ? "expense"
+                            : budgetHealthStatus === UI_TEXT.WATCH
+                              ? "warning"
+                              : "info"
+                        }
+                        size="sm"
+                      >
+                        {budgetHealthStatus}
+                      </Chip>
+                    }
+                    footer={
+                      <ProgressBar
+                        value={budgetHealthPct}
+                        className="mt-1 h-1.5"
+                        colorClassName="bg-primary-main"
+                        trackClassName="bg-surface-high"
+                      />
+                    }
+                  />
+                </DsGridItem>
+              </>
+            )}
+          </DsGrid>
+          </AnalyticsBoardSection>
+
+          <AnalyticsBoardSection
+            title={DESIGN_SYSTEM_UI.ANALYTICS_BOARD_PACE}
+            subtitle={UI_TEXT.THIS_PERIOD}
+            enter
+            enterDelay={1}
+          >
+          <DsGrid className="items-stretch">
+            <DsGridItem size={{ xs: 6, lg: 3 }}>
+              <AnalyticsMetricCard
+                dense
+                label={UI_TEXT.SAVINGS_RATE}
+                value={savingsRate == null ? UI_TEXT.NOT_AVAILABLE : `${savingsRate.toFixed(0)}%`}
+                hint={UI_TEXT.PERIOD_BALANCE}
+                icon={
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-income/10 text-income">
+                    <SavingsIcon className="h-4 w-4" />
                   </span>
-                </li>
-              ))}
-            </ul>
-            <p className="mt-3 text-xs text-on-surface-variant">
-              {UI_TEXT.CASH_FLOW_FORECAST_HINT.replace("{months}", String(DEFAULT_FORECAST_MONTHS_AHEAD))}
-            </p>
-
-            <div className="mt-5 border-t border-outline-variant/40 pt-4">
-              <p className="text-sm font-semibold text-brand-deep">{UI_TEXT.CASH_FLOW_NEAR_TERM}</p>
-              <p className="mt-1 text-xs text-on-surface-variant">
-                {UI_TEXT.CASH_FLOW_NEAR_TERM_HINT.replace("{date}", nearTermCash.asOfDate)}
-              </p>
-              <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
-                <div className="rounded-xl bg-surface-low/80 px-3 py-2.5">
-                  <p className="text-xs uppercase tracking-wide text-on-surface-variant">
-                    {UI_TEXT.CASH_FLOW_BILLS_DUE}
-                  </p>
-                  <p className="mt-0.5 text-sm font-bold tabular-nums text-expense">
-                    {CURRENCY_SYMBOL}
-                    {formatCurrency(nearTermCash.upcomingBillsTotal)}
-                    <span className="ml-1 text-xs font-medium text-on-surface-variant">({nearTermCash.billCount})</span>
-                  </p>
-                </div>
-                <div className="rounded-xl bg-surface-low/80 px-3 py-2.5">
-                  <p className="text-xs uppercase tracking-wide text-on-surface-variant">
-                    {UI_TEXT.CASH_FLOW_PROJECTED_LEFT}
-                  </p>
-                  <p
-                    className={`mt-0.5 text-sm font-bold tabular-nums ${
-                      nearTermCash.projectedBalance >= 0 ? "text-income" : "text-expense"
-                    }`}
-                  >
-                    {CURRENCY_SYMBOL}
-                    {formatCurrency(nearTermCash.projectedBalance)}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </article>
-
-          {/* KPI row — balance + core period metrics */}
-          <div className="grid grid-cols-1 gap-3 phone-lg:grid-cols-2 xl:grid-cols-4">
-            <article className="rounded-2xl border border-white/60 bg-card/80 p-4 shadow-card backdrop-blur-sm md:p-5">
-              <div className="mb-3 flex items-start justify-between">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-soft text-primary-main">
-                  <AccountBalanceWalletIcon className="h-5 w-5" />
-                </span>
-              </div>
-              <p className="text-sm font-medium text-on-surface-variant">{UI_TEXT.CURRENT_BALANCE}</p>
-              <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-brand-deep md:text-[28px]">
-                {CURRENCY_SYMBOL}
-                {formatCurrency(currentBalance)}
-              </p>
-              <p className="mt-2 text-xs text-on-surface-variant">{UI_TEXT.CURRENT_BALANCE_HINT}</p>
-            </article>
-
-            <article className="rounded-2xl border border-white/60 bg-card/80 p-4 shadow-card backdrop-blur-sm md:p-5">
-              <div className="mb-3 flex items-start justify-between">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-tertiary/10 text-tertiary">
-                  <TrendingUpIcon className="h-5 w-5" />
-                </span>
-                {formatDelta(netDelta) && (
-                  <Badge tone={netDelta != null && netDelta >= 0 ? "success" : "danger"} className="rounded-md">
-                    {netDelta != null && netDelta >= 0 ? (
-                      <ArrowUpwardIcon className="h-3 w-3" />
-                    ) : (
-                      <ArrowDownwardIcon className="h-3 w-3" />
-                    )}
-                    {formatDelta(netDelta)}
-                  </Badge>
-                )}
-              </div>
-              <p className="text-sm font-medium text-on-surface-variant">{UI_TEXT.NET_SAVINGS}</p>
-              <p className="mt-1 text-2xl font-bold tracking-tight text-brand-deep md:text-[28px]">
-                {CURRENCY_SYMBOL}
-                {formatCurrency(netSavings)}
-              </p>
-              <p className="mt-2 text-xs text-on-surface-variant">
-                {UI_TEXT.VS_LAST_MONTH} {CURRENCY_SYMBOL}
-                {formatCurrency(prevNetSavings)}
-              </p>
-            </article>
-
-            <article className="rounded-2xl border border-white/60 bg-card/80 p-4 shadow-card backdrop-blur-sm md:p-5">
-              <div className="mb-3 flex items-start justify-between">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-expense/10 text-expense">
-                  <ShoppingCartIcon className="h-5 w-5" />
-                </span>
-                {formatDelta(spendDelta) && (
-                  <Badge tone={spendDelta != null && spendDelta <= 0 ? "success" : "danger"} className="rounded-md">
-                    {formatDelta(spendDelta)}
-                  </Badge>
-                )}
-              </div>
-              <p className="text-sm font-medium text-on-surface-variant">{UI_TEXT.MONTHLY_SPEND}</p>
-              <p className="mt-1 text-2xl font-bold tracking-tight text-brand-deep md:text-[28px]">
-                {CURRENCY_SYMBOL}
-                {formatCurrency(current.totalExpense)}
-              </p>
-              <p className="mt-2 text-xs text-on-surface-variant">
-                {UI_TEXT.VS_LAST_MONTH} {CURRENCY_SYMBOL}
-                {formatCurrency(previous.totalExpense)}
-              </p>
-            </article>
-
-            <article className="rounded-2xl border border-white/60 bg-card/80 p-4 shadow-card backdrop-blur-sm md:p-5">
-              <div className="mb-3 flex items-start justify-between">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-soft text-primary-main">
-                  <HealthAndSafetyIcon className="h-5 w-5" />
-                </span>
-                <Badge
-                  tone={
-                    budgetHealthStatus === UI_TEXT.AT_RISK
-                      ? "danger"
-                      : budgetHealthStatus === UI_TEXT.WATCH
-                        ? "warning"
-                        : "info"
-                  }
-                  className="rounded-md"
-                >
-                  {budgetHealthStatus}
-                </Badge>
-              </div>
-              <p className="text-sm font-medium text-on-surface-variant">{UI_TEXT.BUDGET_HEALTH}</p>
-              <p className="mt-1 text-2xl font-bold tracking-tight text-brand-deep md:text-[28px]">
-                {budgetHealthPct}%
-              </p>
-              <ProgressBar
-                value={budgetHealthPct}
-                className="mt-3 h-1.5"
-                colorClassName="bg-primary-main"
-                trackClassName="bg-surface-high"
-              />
-            </article>
-          </div>
-
-          {/* Insight metrics — savings rate, avg daily, spend vs income, EOY */}
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <article className="rounded-2xl border border-outline-variant/60 bg-card/80 p-4 shadow-card">
-              <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-xl bg-income/10 text-income">
-                <SavingsIcon className="h-4 w-4" />
-              </div>
-              <p className="text-xs font-medium text-on-surface-variant">{UI_TEXT.SAVINGS_RATE}</p>
-              <p className="mt-1 text-xl font-bold text-brand-deep">
-                {savingsRate == null ? UI_TEXT.NOT_AVAILABLE : `${savingsRate.toFixed(0)}%`}
-              </p>
-              <p className="mt-1 text-[11px] text-on-surface-variant">{UI_TEXT.PERIOD_BALANCE}</p>
-            </article>
-
-            <article className="rounded-2xl border border-outline-variant/60 bg-card/80 p-4 shadow-card">
-              <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-xl bg-expense/10 text-expense">
-                <ShoppingCartIcon className="h-4 w-4" />
-              </div>
-              <p className="text-xs font-medium text-on-surface-variant">{UI_TEXT.AVERAGE_DAILY_SPEND}</p>
-              <p className="mt-1 text-xl font-bold text-brand-deep">
-                {CURRENCY_SYMBOL}
-                {formatCurrency(avgDailySpend)}
-              </p>
-              <p className="mt-1 text-[11px] text-on-surface-variant">{UI_TEXT.THIS_PERIOD}</p>
-            </article>
-
-            <article className="rounded-2xl border border-outline-variant/60 bg-card/80 p-4 shadow-card">
-              <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-xl bg-primary-soft text-primary-main">
-                <ShowChartIcon className="h-4 w-4" />
-              </div>
-              <p className="text-xs font-medium text-on-surface-variant">{UI_TEXT.SPEND_VS_INCOME}</p>
-              <p className="mt-1 text-xl font-bold text-brand-deep">
-                {spendOfIncome == null ? UI_TEXT.NOT_AVAILABLE : `${Math.round(spendOfIncome)}%`}
-              </p>
-              <ProgressBar
-                value={spendOfIncome == null ? 0 : Math.min(PERCENTAGE_THRESHOLDS.MAX, spendOfIncome)}
-                className="mt-2 h-1.5"
-                colorClassName={
-                  spendOfIncome != null && spendOfIncome > PERCENTAGE_THRESHOLDS.MAX ? "bg-expense" : "bg-primary-main"
                 }
-                trackClassName="bg-surface-high"
               />
-              <p className="mt-1 text-[11px] text-on-surface-variant">{UI_TEXT.OF_INCOME}</p>
-            </article>
+            </DsGridItem>
+            <DsGridItem size={{ xs: 6, lg: 3 }}>
+              <AnalyticsMetricCard
+                dense
+                label={UI_TEXT.AVERAGE_DAILY_SPEND}
+                value={`${CURRENCY_SYMBOL}${formatCurrency(avgDailySpend)}`}
+                hint={UI_TEXT.THIS_PERIOD}
+                icon={
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-expense/10 text-expense">
+                    <ShoppingCartIcon className="h-4 w-4" />
+                  </span>
+                }
+              />
+            </DsGridItem>
+            <DsGridItem size={{ xs: 6, lg: 3 }}>
+              <AnalyticsMetricCard
+                dense
+                label={UI_TEXT.SPEND_VS_INCOME}
+                value={spendOfIncome == null ? UI_TEXT.NOT_AVAILABLE : `${Math.round(spendOfIncome)}%`}
+                hint={UI_TEXT.OF_INCOME}
+                icon={
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary-soft text-primary-main">
+                    <ShowChartIcon className="h-4 w-4" />
+                  </span>
+                }
+                footer={
+                  <ProgressBar
+                    value={spendOfIncome == null ? 0 : Math.min(PERCENTAGE_THRESHOLDS.MAX, spendOfIncome)}
+                    className="mt-1 h-1.5"
+                    colorClassName={
+                      spendOfIncome != null && spendOfIncome > PERCENTAGE_THRESHOLDS.MAX
+                        ? "bg-expense"
+                        : "bg-primary-main"
+                    }
+                    trackClassName="bg-surface-high"
+                  />
+                }
+              />
+            </DsGridItem>
+            <DsGridItem size={{ xs: 6, lg: 3 }}>
+              <AnalyticsMetricCard
+                dense
+                label={UI_TEXT.FORECAST_EOY}
+                value={`${CURRENCY_SYMBOL}${formatCurrency(eoyForecast)}`}
+                hint={UI_TEXT.FORECAST_PACE_HINT}
+                icon={
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary-soft text-primary-main">
+                    <TrendingUpIcon className="h-4 w-4" />
+                  </span>
+                }
+              />
+            </DsGridItem>
+          </DsGrid>
+          </AnalyticsBoardSection>
 
-            <article className="rounded-2xl border border-outline-variant/60 bg-card/80 p-4 shadow-card">
-              <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-xl bg-primary-soft text-primary-main">
-                <TrendingUpIcon className="h-4 w-4" />
-              </div>
-              <p className="text-xs font-medium text-on-surface-variant">{UI_TEXT.FORECAST_EOY}</p>
-              <p className="mt-1 text-xl font-bold text-brand-deep">
-                {CURRENCY_SYMBOL}
-                {formatCurrency(eoyForecast)}
-              </p>
-              <p className="mt-1 text-[11px] text-on-surface-variant">{UI_TEXT.FORECAST_PACE_HINT}</p>
-            </article>
-          </div>
+          <AnalyticsBoardSection
+            title={UI_TEXT.CASH_FLOW_FORECAST}
+            subtitle={UI_TEXT.CASH_FLOW_FORECAST_SUBTITLE}
+            enter
+            enterDelay={2}
+          >
+            <SurfaceCard interactive dense className="min-w-0">
+              <Stack spacing={DS_SPACING.SECTION} fullWidth>
+                <DsGrid>
+                  <DsGridItem size={{ xs: 4 }}>
+                    <SurfaceCard dense className="!shadow-none !bg-surface-low/80">
+                      <Text variant="caption" color="muted" className="!text-[11px] !font-medium">
+                        {UI_TEXT.AVG_INCOME_SHORT}
+                      </Text>
+                      <Text variant="amount" color="income">
+                        {UI_TEXT.INCOME_SYMBOL}
+                        {CURRENCY_SYMBOL}
+                        {formatCurrency(cashFlowForecast.avgIncome)}
+                      </Text>
+                    </SurfaceCard>
+                  </DsGridItem>
+                  <DsGridItem size={{ xs: 4 }}>
+                    <SurfaceCard dense className="!shadow-none !bg-surface-low/80">
+                      <Text variant="caption" color="muted" className="!text-[11px] !font-medium">
+                        {UI_TEXT.AVG_SPEND_SHORT}
+                      </Text>
+                      <Text variant="amount" color="expense">
+                        {UI_TEXT.EXPENSE_SYMBOL}
+                        {CURRENCY_SYMBOL}
+                        {formatCurrency(cashFlowForecast.avgExpense)}
+                      </Text>
+                    </SurfaceCard>
+                  </DsGridItem>
+                  <DsGridItem size={{ xs: 4 }}>
+                    <SurfaceCard dense className="!shadow-none !bg-surface-low/80">
+                      <Text variant="caption" color="muted" className="!text-[11px] !font-medium">
+                        {UI_TEXT.AVG_NET_SHORT}
+                      </Text>
+                      <Text
+                        variant="amount"
+                        color={cashFlowForecast.avgNet >= 0 ? "income" : "expense"}
+                      >
+                        {cashFlowForecast.avgNet >= 0 ? UI_TEXT.INCOME_SYMBOL : UI_TEXT.EXPENSE_SYMBOL}
+                        {CURRENCY_SYMBOL}
+                        {formatCurrency(Math.abs(cashFlowForecast.avgNet))}
+                      </Text>
+                    </SurfaceCard>
+                  </DsGridItem>
+                </DsGrid>
+                <Stack component="ul" spacing={DS_SPACING.INLINE} className="list-none p-0">
+                  {cashFlowForecast.outlook.map((point) => (
+                    <Stack
+                      component="li"
+                      key={point.label}
+                      direction="row"
+                      justifyContent="space-between"
+                      alignItems="center"
+                      className="rounded-xl bg-primary-soft/20 px-3 py-2"
+                    >
+                      <Text variant="body" className="!font-medium">
+                        {point.label}
+                      </Text>
+                      <Text
+                        variant="amount"
+                        color={point.projectedNet >= 0 ? "income" : "expense"}
+                      >
+                        {point.projectedNet >= 0 ? UI_TEXT.INCOME_SYMBOL : UI_TEXT.EXPENSE_SYMBOL}
+                        {CURRENCY_SYMBOL}
+                        {formatCurrency(Math.abs(point.projectedNet))}
+                      </Text>
+                    </Stack>
+                  ))}
+                </Stack>
+                <Text variant="caption" color="muted" className="block !text-xs">
+                  {UI_TEXT.CASH_FLOW_FORECAST_HINT.replace("{months}", String(DEFAULT_FORECAST_MONTHS_AHEAD))}
+                </Text>
+                <Stack spacing={DS_SPACING.SECTION} className="border-t border-outline-variant/40 pt-4">
+                  <Text variant="body" className="!font-semibold">
+                    {UI_TEXT.CASH_FLOW_NEAR_TERM}
+                  </Text>
+                  <Text variant="caption" color="muted" className="!text-xs">
+                    {UI_TEXT.CASH_FLOW_NEAR_TERM_HINT.replace("{date}", nearTermCash.asOfDate)}
+                  </Text>
+                  <DsGrid>
+                    <DsGridItem size={{ xs: 6, sm: 4 }}>
+                      <SurfaceCard dense className="!shadow-none !bg-surface-low/80">
+                        <Text variant="caption" color="muted" className="!text-xs !font-medium">
+                          {UI_TEXT.CASH_FLOW_BILLS_DUE}
+                        </Text>
+                        <Text variant="amount" color="expense">
+                          {CURRENCY_SYMBOL}
+                          {formatCurrency(nearTermCash.upcomingBillsTotal)}
+                          <span className="ml-1 text-xs font-medium text-on-surface-variant">
+                            ({nearTermCash.billCount})
+                          </span>
+                        </Text>
+                      </SurfaceCard>
+                    </DsGridItem>
+                    <DsGridItem size={{ xs: 6, sm: 4 }}>
+                      <SurfaceCard dense className="!shadow-none !bg-surface-low/80">
+                        <Text variant="caption" color="muted" className="!text-xs !font-medium">
+                          {UI_TEXT.CASH_FLOW_PROJECTED_LEFT}
+                        </Text>
+                        <Text
+                          variant="amount"
+                          color={nearTermCash.projectedBalance >= 0 ? "income" : "expense"}
+                        >
+                          {CURRENCY_SYMBOL}
+                          {formatCurrency(nearTermCash.projectedBalance)}
+                        </Text>
+                      </SurfaceCard>
+                    </DsGridItem>
+                  </DsGrid>
+                </Stack>
+              </Stack>
+            </SurfaceCard>
+          </AnalyticsBoardSection>
 
-          {/* Income vs Expenses trend */}
-          <section className="rounded-2xl border border-outline-variant/60 bg-card/80 p-4 shadow-card backdrop-blur-sm md:p-5">
-            <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-              <div>
-                <h3 className="text-base font-semibold text-brand-deep md:text-lg">{UI_TEXT.INCOME_VS_EXPENSES}</h3>
-                <p className="text-sm text-on-surface-variant">{UI_TEXT.MONTHLY_TREND}</p>
-              </div>
-              <PeriodPicker variant="chip" align="right" />
-            </div>
+          <AnalyticsBoardSection
+            title={DESIGN_SYSTEM_UI.ANALYTICS_BOARD_TRENDS}
+            enter
+            enterDelay={2}
+          >
+          <AnalyticsChartWidget
+            title={UI_TEXT.INCOME_VS_EXPENSES}
+            subtitle={UI_TEXT.MONTHLY_TREND}
+          >
             <div className="h-56 w-full md:h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={incomeExpenseTrend} margin={{ ...CHART_CONFIG.MARGIN, left: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke={CHART_THEME_COLORS.GRID} vertical={false} />
                   <XAxis
                     dataKey="label"
-                    tick={{ fontSize: 12, fill: CHART_THEME_COLORS.TICK }}
+                    tick={chartAxisTickStyle("md")}
                     axisLine={false}
                     tickLine={false}
                   />
                   <YAxis
-                    tick={{ fontSize: 11, fill: CHART_THEME_COLORS.TICK }}
+                    tick={chartAxisTickStyle("sm")}
                     width={48}
                     axisLine={false}
                     tickLine={false}
@@ -830,23 +919,19 @@ export function AnalyticsScreen() {
                 </LineChart>
               </ResponsiveContainer>
             </div>
-          </section>
+          </AnalyticsChartWidget>
 
-          {/* Charts mid row */}
-          <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-            <section className="rounded-2xl border border-outline-variant/60 bg-card/80 p-4 shadow-card backdrop-blur-sm md:p-5 xl:col-span-2">
-              <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div>
-                  <h3 className="text-base font-semibold text-brand-deep md:text-lg">{UI_TEXT.BUDGET_VS_ACTUAL}</h3>
-                  <p className="text-sm text-on-surface-variant">{UI_TEXT.BUDGET_VS_ACTUAL_SUBTITLE}</p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <PeriodPicker variant="chip" align="right" />
+          <DsGrid className="items-stretch">
+            <DsGridItem size={{ xs: 12, xl: 8 }}>
+              <AnalyticsChartWidget
+                title={UI_TEXT.BUDGET_VS_ACTUAL}
+                subtitle={UI_TEXT.BUDGET_VS_ACTUAL_SUBTITLE}
+                action={
                   <Button size="sm" onClick={handleExportBudgetVsActual}>
                     {UI_TEXT.EXPORT_PDF}
                   </Button>
-                </div>
-              </div>
+                }
+              >
               {budgetVsActual.length === 0 ? (
                 <EmptyState title={UI_TEXT.NO_BUDGETS} description={UI_TEXT.BUDGET_VS_ACTUAL_SUBTITLE} />
               ) : (
@@ -901,7 +986,7 @@ export function AnalyticsScreen() {
                         <CartesianGrid strokeDasharray="3 3" stroke={CHART_THEME_COLORS.GRID} vertical={false} />
                         <XAxis
                           dataKey="category"
-                          tick={{ fontSize: 11, fill: CHART_THEME_COLORS.TICK }}
+                          tick={chartAxisTickStyle("sm")}
                           axisLine={false}
                           tickLine={false}
                           interval={0}
@@ -910,7 +995,7 @@ export function AnalyticsScreen() {
                           height={56}
                         />
                         <YAxis
-                          tick={{ fontSize: 11, fill: CHART_THEME_COLORS.TICK }}
+                          tick={chartAxisTickStyle("sm")}
                           width={44}
                           axisLine={false}
                           tickLine={false}
@@ -952,11 +1037,11 @@ export function AnalyticsScreen() {
                   </div>
                 </>
               )}
-            </section>
+              </AnalyticsChartWidget>
+            </DsGridItem>
 
-            <section className="flex flex-col rounded-2xl border border-white/60 bg-card/80 p-4 shadow-card backdrop-blur-sm md:p-5">
-              <h3 className="text-base font-semibold text-brand-deep md:text-lg">{UI_TEXT.EXPENSE_FORECAST}</h3>
-              <p className="mb-4 text-sm text-on-surface-variant">{UI_TEXT.EXPENSE_FORECAST_SUBTITLE}</p>
+            <DsGridItem size={{ xs: 12, xl: 4 }}>
+              <AnalyticsChartWidget title={UI_TEXT.EXPENSE_FORECAST} subtitle={UI_TEXT.EXPENSE_FORECAST_SUBTITLE}>
               <div className="min-h-[180px] flex-1">
                 <ResponsiveContainer width="100%" height={180}>
                   <AreaChart data={expenseForecast} margin={{ top: 16, right: 12, left: 0, bottom: 0 }}>
@@ -969,7 +1054,7 @@ export function AnalyticsScreen() {
                     <CartesianGrid strokeDasharray="3 3" stroke={CHART_THEME_COLORS.GRID_SOFT} vertical={false} />
                     <XAxis
                       dataKey="label"
-                      tick={{ fontSize: 11, fill: CHART_THEME_COLORS.TICK }}
+                      tick={chartAxisTickStyle("sm")}
                       axisLine={false}
                       tickLine={false}
                     />
@@ -1015,22 +1100,30 @@ export function AnalyticsScreen() {
                   </p>
                 )}
               </div>
-              <div className="mt-4 rounded-xl border border-primary-main/10 bg-primary-main/5 p-3">
-                <div className="mb-1.5 flex items-center gap-2 text-primary-main">
+              <SurfaceCard dense className="!border-primary-main/10 !bg-primary-main/5">
+                <Stack direction="row" spacing={DS_SPACING.INLINE} alignItems="center" className="mb-1.5 text-primary-main">
                   <LightbulbIcon className="h-4 w-4" />
-                  <span className="text-sm font-bold">{UI_TEXT.INSIGHT}</span>
-                </div>
-                <p className="text-xs leading-relaxed text-on-surface-variant">{insight}</p>
-              </div>
-            </section>
-          </div>
+                  <Text variant="body" className="!text-sm !font-bold !text-primary-main">
+                    {UI_TEXT.INSIGHT}
+                  </Text>
+                </Stack>
+                <Text variant="caption" className="!leading-relaxed">
+                  {insight}
+                </Text>
+              </SurfaceCard>
+              </AnalyticsChartWidget>
+            </DsGridItem>
+          </DsGrid>
+          </AnalyticsBoardSection>
 
-          {/* Bottom row */}
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <section className="rounded-2xl border border-white/60 bg-card/80 p-4 shadow-card backdrop-blur-sm md:p-5">
-              <h3 className="mb-4 text-base font-semibold text-brand-deep md:text-lg">
-                {UI_TEXT.CATEGORY_DISTRIBUTION}
-              </h3>
+          <AnalyticsBoardSection
+            title={DESIGN_SYSTEM_UI.ANALYTICS_BOARD_COMPOSITION}
+            enter
+            enterDelay={2}
+          >
+          <DsGrid className="items-stretch">
+            <DsGridItem size={{ xs: 12, lg: 6 }}>
+              <DashboardWidget title={UI_TEXT.CATEGORY_DISTRIBUTION}>
               {spendSlices.length === 0 ? (
                 <EmptyState title={UI_TEXT.NO_SPENDING_DATA} />
               ) : (
@@ -1043,10 +1136,11 @@ export function AnalyticsScreen() {
                   className="border-0 bg-transparent p-0 shadow-none"
                 />
               )}
-            </section>
+              </DashboardWidget>
+            </DsGridItem>
 
-            <section className="rounded-2xl border border-white/60 bg-card/80 p-4 shadow-card backdrop-blur-sm md:p-5">
-              <h3 className="mb-4 text-base font-semibold text-brand-deep md:text-lg">{UI_TEXT.CRITICAL_ALERTS}</h3>
+            <DsGridItem size={{ xs: 12, lg: 6 }}>
+              <DashboardWidget title={UI_TEXT.CRITICAL_ALERTS}>
               {criticalAlerts.length === 0 ? (
                 <p className="py-8 text-center text-sm text-on-surface-variant">{UI_TEXT.NO_CRITICAL_ALERTS}</p>
               ) : (
@@ -1086,37 +1180,41 @@ export function AnalyticsScreen() {
               >
                 {UI_TEXT.VIEW_ALL_NOTIFICATIONS}
               </button>
-            </section>
-          </div>
+              </DashboardWidget>
+            </DsGridItem>
+          </DsGrid>
 
-          <section className="rounded-2xl border border-outline-variant/60 bg-card/80 p-4 shadow-card md:p-5">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <h3 className="text-base font-semibold text-brand-deep md:text-lg">{UI_TEXT.LARGEST_TRANSACTIONS}</h3>
+          <DashboardWidget
+            flushList
+            title={UI_TEXT.LARGEST_TRANSACTIONS}
+            action={
               <button
                 type="button"
                 onClick={() => navigateToTab("transactions")}
-                className="text-sm font-semibold text-primary-main hover:underline"
+                className="inline-flex min-h-11 items-center px-2 text-sm font-semibold text-primary-main hover:underline"
               >
                 {UI_TEXT.VIEW_ALL}
               </button>
-            </div>
+            }
+          >
             {largestTransactions.length === 0 ? (
-              <EmptyState title={UI_TEXT.NO_TRANSACTIONS} />
+              <div className="px-3 py-6 sm:px-card-pad">
+                <EmptyState title={UI_TEXT.NO_TRANSACTIONS} />
+              </div>
             ) : (
-              <ul className="divide-y divide-gray-50">
-                {largestTransactions.map((t) => (
-                  <li key={t.id}>
-                    <TransactionItem transaction={t} formatCurrency={formatCurrency} />
-                  </li>
-                ))}
-              </ul>
+              <TransactionPanelList
+                transactions={largestTransactions}
+                formatCurrency={formatCurrency}
+                onSelect={() => navigateToTab("transactions")}
+              />
             )}
-          </section>
-        </>
+          </DashboardWidget>
+          </AnalyticsBoardSection>
+        </Stack>
       )}
 
       {tab === "budget" && (
-        <>
+        <Section title={UI_TEXT.BUDGET} quietTitle enter>
           {topOverBudget && topOverBudget.pct >= 50 && !alertDismissed && (
             <AlertBanner
               tone="budget"
@@ -1187,31 +1285,27 @@ export function AnalyticsScreen() {
             </ul>
           )}
 
-          <button
-            type="button"
-            onClick={() => navigateToTab("budgets")}
-            className="w-full py-2 text-center text-sm font-semibold text-primary-main"
-          >
+          <Button variant="outline" size="sm" className="w-full" onClick={() => navigateToTab("budgets")}>
             {UI_TEXT.VIEW_ALL} {UI_TEXT.BUDGETS}
-          </button>
-        </>
+          </Button>
+        </Section>
       )}
 
       {tab === "income" && (
-        <>
-          <div className="rounded-card bg-card p-4 shadow-card md:p-5">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5">
-                <h3 className="text-sm font-semibold text-brand-deep md:text-base">{UI_TEXT.INCOME_ANALYTICS}</h3>
-                <HelpOutlineIcon className="h-4 w-4 text-on-surface-variant" aria-hidden />
-              </div>
-              <PeriodPicker variant="chip" align="right" />
-            </div>
-            <div className="mb-4 flex items-end gap-2">
-              <p className="text-2xl font-bold tracking-tight text-brand-deep md:text-[28px]">
+        <Section title={UI_TEXT.INCOME} quietTitle enter>
+          <AnalyticsChartWidget
+            title={UI_TEXT.INCOME_ANALYTICS}
+            action={<HelpOutlineIcon className="h-4 w-4 text-on-surface-variant" aria-hidden />}
+          >
+            <Stack spacing={DS_SPACING.SECTION} fullWidth>
+            <Stack direction="row" spacing={DS_SPACING.INLINE} alignItems="flex-end">
+              <Text
+                variant="body"
+                className="font-numeric !text-xl !font-bold tracking-tight tabular-nums md:!text-2xl"
+              >
                 {CURRENCY_SYMBOL}
                 {formatCurrency(current.totalIncome)}
-              </p>
+              </Text>
               {incomeDelta != null && (
                 <span
                   className={cn(
@@ -1227,7 +1321,7 @@ export function AnalyticsScreen() {
                   {Math.abs(incomeDelta).toFixed(1)}%
                 </span>
               )}
-            </div>
+            </Stack>
             <div className="h-48 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={incomeTrend} margin={CHART_CONFIG.MARGIN}>
@@ -1240,12 +1334,12 @@ export function AnalyticsScreen() {
                   <CartesianGrid strokeDasharray="3 3" stroke={CHART_THEME_COLORS.GRID} vertical={false} />
                   <XAxis
                     dataKey="label"
-                    tick={{ fontSize: 11, fill: CHART_THEME_COLORS.TICK }}
+                    tick={chartAxisTickStyle("sm")}
                     axisLine={false}
                     tickLine={false}
                   />
                   <YAxis
-                    tick={{ fontSize: 11, fill: CHART_THEME_COLORS.TICK }}
+                    tick={chartAxisTickStyle("sm")}
                     width={36}
                     axisLine={false}
                     tickLine={false}
@@ -1269,7 +1363,8 @@ export function AnalyticsScreen() {
                 </BarChart>
               </ResponsiveContainer>
             </div>
-          </div>
+            </Stack>
+          </AnalyticsChartWidget>
 
           <FilterPills
             variant="underline"
@@ -1281,45 +1376,39 @@ export function AnalyticsScreen() {
             }))}
           />
 
-          <div className="rounded-card bg-card px-4 shadow-card">
+          <SurfaceCard disableContentPadding>
             {incomeRows.length === 0 ? (
               <EmptyState title={UI_TEXT.NO_TRANSACTIONS} />
             ) : (
-              <ul className="divide-y divide-gray-50">
-                {incomeRows.map((t) => (
-                  <li key={t.id}>
-                    <TransactionItem transaction={t} formatCurrency={formatCurrency} />
-                  </li>
-                ))}
-              </ul>
+              <TransactionPanelList
+                transactions={incomeRows}
+                formatCurrency={formatCurrency}
+                onSelect={() => navigateToTab("transactions")}
+              />
             )}
-          </div>
+          </SurfaceCard>
 
-          <button
-            type="button"
-            onClick={() => setTab("reports")}
-            className="w-full py-2 text-center text-sm font-semibold text-primary-main"
-          >
+          <Button variant="outline" size="sm" className="w-full" onClick={() => setTab("reports")}>
             {UI_TEXT.VIEW_ALL} {UI_TEXT.REPORTS_TAB}
-          </button>
-        </>
+          </Button>
+        </Section>
       )}
 
       {tab === "outcome" && (
-        <>
-          <div className="rounded-card bg-card p-4 shadow-card md:p-5">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5">
-                <h3 className="text-sm font-semibold text-brand-deep md:text-base">{UI_TEXT.OUTCOME_ANALYTICS}</h3>
-                <HelpOutlineIcon className="h-4 w-4 text-on-surface-variant" aria-hidden />
-              </div>
-              <PeriodPicker variant="chip" align="right" />
-            </div>
-            <div className="mb-4 flex items-end gap-2">
-              <p className="text-2xl font-bold tracking-tight text-brand-deep md:text-[28px]">
+        <Section title={UI_TEXT.OUTCOME} quietTitle enter>
+          <AnalyticsChartWidget
+            title={UI_TEXT.OUTCOME_ANALYTICS}
+            action={<HelpOutlineIcon className="h-4 w-4 text-on-surface-variant" aria-hidden />}
+          >
+            <Stack spacing={DS_SPACING.SECTION} fullWidth>
+            <Stack direction="row" spacing={DS_SPACING.INLINE} alignItems="flex-end">
+              <Text
+                variant="body"
+                className="font-numeric !text-xl !font-bold tracking-tight tabular-nums md:!text-2xl"
+              >
                 {CURRENCY_SYMBOL}
                 {formatCurrency(current.totalExpense)}
-              </p>
+              </Text>
               {spendDelta != null && (
                 <span
                   className={cn(
@@ -1335,7 +1424,7 @@ export function AnalyticsScreen() {
                   {Math.abs(spendDelta).toFixed(1)}%
                 </span>
               )}
-            </div>
+            </Stack>
             <div className="h-48 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={expenseTrend} margin={CHART_CONFIG.MARGIN}>
@@ -1348,12 +1437,12 @@ export function AnalyticsScreen() {
                   <CartesianGrid strokeDasharray="3 3" stroke={CHART_THEME_COLORS.GRID} vertical={false} />
                   <XAxis
                     dataKey="label"
-                    tick={{ fontSize: 11, fill: CHART_THEME_COLORS.TICK }}
+                    tick={chartAxisTickStyle("sm")}
                     axisLine={false}
                     tickLine={false}
                   />
                   <YAxis
-                    tick={{ fontSize: 11, fill: CHART_THEME_COLORS.TICK }}
+                    tick={chartAxisTickStyle("sm")}
                     width={36}
                     axisLine={false}
                     tickLine={false}
@@ -1387,7 +1476,8 @@ export function AnalyticsScreen() {
                 </BarChart>
               </ResponsiveContainer>
             </div>
-          </div>
+            </Stack>
+          </AnalyticsChartWidget>
 
           <DonutChartCard
             slices={spendSlices}
@@ -1397,30 +1487,28 @@ export function AnalyticsScreen() {
             onCategoryClick={navigateToCategory}
           />
 
-          <div className="rounded-card bg-card px-4 shadow-card">
+          <SurfaceCard disableContentPadding>
             {outcomeRows.length === 0 ? (
               <EmptyState title={UI_TEXT.NO_SPENDING_DATA} />
             ) : (
-              <ul className="divide-y divide-gray-50">
-                {outcomeRows.map((t) => (
-                  <li key={t.id}>
-                    <TransactionItem transaction={t} formatCurrency={formatCurrency} />
-                  </li>
-                ))}
-              </ul>
+              <TransactionPanelList
+                transactions={outcomeRows}
+                formatCurrency={formatCurrency}
+                onSelect={() => navigateToTab("transactions")}
+              />
             )}
-          </div>
-          <button
-            type="button"
-            onClick={() => setTab("reports")}
-            className="w-full py-2 text-center text-sm font-semibold text-primary-main"
-          >
+          </SurfaceCard>
+          <Button variant="outline" size="sm" className="w-full" onClick={() => setTab("reports")}>
             {UI_TEXT.VIEW_ALL} {UI_TEXT.REPORTS_TAB}
-          </button>
-        </>
+          </Button>
+        </Section>
       )}
 
-      {tab === "reports" && <ReportsInsightsPanel />}
+      {tab === "reports" && (
+        <Section title={UI_TEXT.REPORTS_TAB} quietTitle enter>
+          <ReportsInsightsPanel />
+        </Section>
+      )}
 
       <BudgetModal
         open={budgetModalOpen}
@@ -1430,6 +1518,6 @@ export function AnalyticsScreen() {
         }}
         budget={editingBudget}
       />
-    </div>
+    </PageShell>
   );
 }

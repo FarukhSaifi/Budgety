@@ -2,11 +2,31 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
+import Box from "@mui/material/Box";
 import { v4 as uuidv4 } from "uuid";
 
-import { CURRENCY_SYMBOL, NUMBER_FORMAT, PAGE_LAYOUT, RESPONSIVE, UI_TEXT } from "@constants";
 
-import { Button, ConfirmDialog, DialogConfirmPair, EmptyState, Field, Input, Modal, PageHeader, Select } from "@common";
+import { CURRENCY_SYMBOL, DS_SPACING, NUMBER_FORMAT, RESPONSIVE, UI_TEXT } from "@constants";
+
+import { DialogConfirmPair } from "@common";
+
+import {
+  Chip,
+  ConfirmDialog,
+  DsGrid,
+  DsGridItem,
+  EmptyState,
+  Field,
+  Input,
+  Modal,
+  PageShell,
+  Section,
+  Select,
+  SkeletonBlock,
+  Stack,
+  SurfaceCard,
+  Text,
+} from "@ui";
 
 import {
   AccountBalanceIcon,
@@ -18,6 +38,8 @@ import {
   PaymentsIcon,
   TrendingDownIcon,
 } from "@components/icons";
+import { PageSectionPrimaryAddActions } from "@components/shell/PageSectionPrimaryAddActions";
+import { ShellPrimaryCtaButton } from "@components/shell/ShellPrimaryCtaButton";
 
 import { useCurrencyFormatter } from "@hooks/useCurrencyFormatter";
 import { useResetOnOpen } from "@hooks/useResetOnOpen";
@@ -342,8 +364,10 @@ function StrategyToggle({
   onChange: (s: DebtStrategy) => void;
 }) {
   return (
-    <div className="rounded-card border border-outline-variant/50 bg-card p-4">
-      <p className="mb-3 text-sm font-semibold text-brand-deep">{UI_TEXT.PAYOFF_STRATEGY}</p>
+    <SurfaceCard dense>
+      <Text variant="label" className="mb-3 block">
+        {UI_TEXT.PAYOFF_STRATEGY}
+      </Text>
       <div className="grid grid-cols-2 gap-2 rounded-xl bg-surface-low p-1">
         {(
           [
@@ -374,7 +398,7 @@ function StrategyToggle({
           </button>
         ))}
       </div>
-    </div>
+    </SurfaceCard>
   );
 }
 
@@ -401,110 +425,126 @@ function PayoffCalculator({
   const finite = Number.isFinite(months);
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-card border border-primary-soft/40 bg-card p-4 shadow-card">
-        <div className="mb-4 flex items-center gap-2">
-          <TrendingDownIcon className="h-5 w-5 text-primary-main" />
-          <p className="text-sm font-semibold text-brand-deep">{UI_TEXT.PAYOFF_CALCULATOR}</p>
-        </div>
+    <Stack spacing={DS_SPACING.SECTION}>
+      <SurfaceCard className="!border-primary-soft/40" enter>
+        <Stack spacing={DS_SPACING.SECTION} fullWidth>
+          <Stack direction="row" spacing={DS_SPACING.INLINE} alignItems="center">
+            <TrendingDownIcon className="h-5 w-5 text-primary-main" />
+            <Text variant="body" className="!font-semibold">
+              {UI_TEXT.PAYOFF_CALCULATOR}
+            </Text>
+          </Stack>
 
-        <div className="mb-4 grid grid-cols-2 gap-3">
-          <div className="rounded-xl bg-surface-low p-3">
-            <p className="text-[11px] uppercase tracking-wide text-on-surface-variant">
-              {UI_TEXT.TOTAL_DEBT}
-            </p>
-            <p className="mt-1 text-lg font-bold text-expense">
-              {CURRENCY_SYMBOL}{formatCurrency(totalBalance)}
-            </p>
-          </div>
-          <div className="rounded-xl bg-surface-low p-3">
-            <p className="text-[11px] uppercase tracking-wide text-on-surface-variant">
-              {UI_TEXT.MONTHS_TO_PAYOFF}
-            </p>
-            <p className="mt-1 text-lg font-bold text-brand-deep">
-              {finite ? months : "—"}
-            </p>
-          </div>
-        </div>
+          <DsGrid>
+            <DsGridItem size={{ xs: 6 }}>
+              <Box className="rounded-xl bg-surface-low p-3">
+                <Text variant="label">{UI_TEXT.TOTAL_DEBT}</Text>
+                <Text variant="body" color="expense" className="!text-lg !font-bold tabular-nums">
+                  {CURRENCY_SYMBOL}
+                  {formatCurrency(totalBalance)}
+                </Text>
+              </Box>
+            </DsGridItem>
+            <DsGridItem size={{ xs: 6 }}>
+              <Box className="rounded-xl bg-surface-low p-3">
+                <Text variant="label">{UI_TEXT.MONTHS_TO_PAYOFF}</Text>
+                <Text variant="body" className="!text-lg !font-bold tabular-nums">
+                  {finite ? months : "—"}
+                </Text>
+              </Box>
+            </DsGridItem>
+          </DsGrid>
 
-        <Field label={UI_TEXT.EXTRA_MONTHLY_PAYMENT}>
-          <Input
-            type="number"
-            inputMode="decimal"
-            step={NUMBER_FORMAT.STEP_VALUE}
-            min={0}
-            value={extra}
-            onChange={(e) => setExtra(e.target.value)}
-            placeholder="0.00"
-          />
-        </Field>
+          <Field label={UI_TEXT.EXTRA_MONTHLY_PAYMENT}>
+            <Input
+              type="number"
+              inputMode="decimal"
+              step={NUMBER_FORMAT.STEP_VALUE}
+              min={0}
+              value={extra}
+              onChange={(e) => setExtra(e.target.value)}
+              placeholder="0.00"
+            />
+          </Field>
 
-        <div
-          className={cn(
-            "mt-4 rounded-xl px-4 py-3",
-            finite ? "bg-primary-soft/40" : "bg-amber-50 dark:bg-amber-500/10",
-          )}
-        >
-          <p className="text-xs font-medium text-on-surface-variant">{UI_TEXT.ESTIMATED_DEBT_FREE}</p>
-          <p
+          <Box
             className={cn(
-              "mt-0.5 text-base font-bold",
-              finite ? "text-income" : "text-amber-900 dark:text-amber-100",
+              "rounded-xl px-card-pad py-3",
+              finite ? "bg-primary-soft/40" : "bg-amber-50 dark:bg-amber-500/10",
             )}
           >
-            {finite ? dateStr : UI_TEXT.DEBT_INFINITY_HINT}
-          </p>
-        </div>
-      </div>
+            <Text variant="caption">{UI_TEXT.ESTIMATED_DEBT_FREE}</Text>
+            <Text
+              variant="body"
+              className={cn(
+                "!font-bold",
+                finite ? "!text-income" : "!text-amber-900 dark:!text-amber-100",
+              )}
+            >
+              {finite ? dateStr : UI_TEXT.DEBT_INFINITY_HINT}
+            </Text>
+          </Box>
+        </Stack>
+      </SurfaceCard>
 
-      <div className="rounded-card border border-outline-variant/60 bg-card p-4 shadow-card">
-        <p className="text-sm font-semibold text-brand-deep">{UI_TEXT.STRATEGY_COMPARE_TITLE}</p>
-        <p className="mt-0.5 text-xs text-on-surface-variant">{UI_TEXT.STRATEGY_COMPARE_SUBTITLE}</p>
-        <div className="mt-3 grid grid-cols-2 gap-3">
-          {(
-            [
-              {
-                key: "snowball" as const,
-                label: UI_TEXT.STRATEGY_SNOWBALL,
-                months: comparison.snowballMonths,
-              },
-              {
-                key: "avalanche" as const,
-                label: UI_TEXT.STRATEGY_AVALANCHE,
-                months: comparison.avalancheMonths,
-              },
-            ] as const
-          ).map((col) => {
-            const colFinite = Number.isFinite(col.months);
-            const active = strategy === col.key;
-            return (
-              <div
-                key={col.key}
-                className={cn(
-                  "rounded-xl border p-3",
-                  active ? "border-primary-main/40 bg-primary-soft/30" : "border-outline-variant/60 bg-surface-low/60",
-                )}
-              >
-                <p className="text-xs font-semibold uppercase tracking-wide text-on-surface-variant">
-                  {col.label}
-                </p>
-                <p className="mt-1 text-lg font-bold text-brand-deep">
-                  {colFinite ? `${col.months} mo` : "—"}
-                </p>
-                <p className="mt-0.5 text-xs text-on-surface-variant">
-                  {colFinite
-                    ? formatDebtFreeDate(col.months)
-                    : UI_TEXT.DEBT_INFINITY_HINT}
-                </p>
-              </div>
-            );
-          })}
-        </div>
-      </div>
+      <SurfaceCard dense enter enterDelay={1}>
+        <Stack spacing={DS_SPACING.SECTION} fullWidth>
+          <Stack spacing={DS_SPACING.TIGHT}>
+            <Text variant="body" className="!font-semibold">
+              {UI_TEXT.STRATEGY_COMPARE_TITLE}
+            </Text>
+            <Text variant="caption">{UI_TEXT.STRATEGY_COMPARE_SUBTITLE}</Text>
+          </Stack>
+          <DsGrid>
+            {(
+              [
+                {
+                  key: "snowball" as const,
+                  label: UI_TEXT.STRATEGY_SNOWBALL,
+                  months: comparison.snowballMonths,
+                },
+                {
+                  key: "avalanche" as const,
+                  label: UI_TEXT.STRATEGY_AVALANCHE,
+                  months: comparison.avalancheMonths,
+                },
+              ] as const
+            ).map((col) => {
+              const colFinite = Number.isFinite(col.months);
+              const active = strategy === col.key;
+              return (
+                <DsGridItem key={col.key} size={{ xs: 6 }}>
+                  <Box
+                    className={cn(
+                      "rounded-xl border p-3",
+                      active
+                        ? "border-primary-main/40 bg-primary-soft/30"
+                        : "border-outline-variant/60 bg-surface-low/60",
+                    )}
+                  >
+                    <Text variant="caption" className="!font-semibold uppercase tracking-wide">
+                      {col.label}
+                    </Text>
+                    <Text variant="title" className="!text-lg tabular-nums">
+                      {colFinite ? `${col.months} mo` : "—"}
+                    </Text>
+                    <Text variant="caption">
+                      {colFinite ? formatDebtFreeDate(col.months) : UI_TEXT.DEBT_INFINITY_HINT}
+                    </Text>
+                  </Box>
+                </DsGridItem>
+              );
+            })}
+          </DsGrid>
+        </Stack>
+      </SurfaceCard>
 
-      <div className="rounded-card border border-outline-variant/60 bg-card p-4 shadow-card">
-        <p className="mb-3 text-sm font-semibold text-brand-deep">{UI_TEXT.PAYOFF_ORDER}</p>
-        <ol className="space-y-2">
+      <SurfaceCard dense enter enterDelay={2}>
+        <Stack spacing={DS_SPACING.SECTION} fullWidth>
+        <Text variant="body" className="!font-semibold">
+          {UI_TEXT.PAYOFF_ORDER}
+        </Text>
+        <Box component="ol" className="m-0 list-none space-y-2 p-0">
           {ordered.map((d, idx) => (
             <li
               key={d.id}
@@ -522,9 +562,10 @@ function PayoffCalculator({
               </div>
             </li>
           ))}
-        </ol>
-      </div>
-    </div>
+        </Box>
+        </Stack>
+      </SurfaceCard>
+    </Stack>
   );
 }
 
@@ -577,160 +618,153 @@ export function DebtScreen() {
 
   const sorted = sortDebts(debts, strategy);
 
+  const totalBalance = debts.reduce((s, d) => s + d.balance, 0);
+
+  const headerActions = (
+    <PageSectionPrimaryAddActions label={UI_TEXT.ADD_DEBT} onClick={openAdd} />
+  );
+
   return (
-    <div className={cn("mx-auto pb-4", PAGE_LAYOUT.MAX_WIDTH_CLASS, PAGE_LAYOUT.SECTION_GAP_CLASS)}>
-      <PageHeader
-        className="md:hidden"
+    <PageShell>
+      <Section
         title={UI_TEXT.DEBT_TRACKER}
-        subtitle={UI_TEXT.DEBT_TRACKER_SUBTITLE}
-        trailing={
-          <button
-            type="button"
-            onClick={openAdd}
-            className={cn(
-              RESPONSIVE.TOUCH_TARGET_CLASS,
-              "inline-flex items-center justify-center rounded-full bg-primary-main text-white shadow-sm",
-            )}
-            aria-label={UI_TEXT.ADD_DEBT}
-          >
-            <AddIcon className="h-5 w-5" aria-hidden />
-          </button>
-        }
+        titleComponent="h1"
+        titleClassName="md:hidden"
+        eyebrow={UI_TEXT.DEBT_TRACKER_SUBTITLE}
+        actions={headerActions}
+        pageToolbarHeader
+        enter
       />
 
-      <header className="hidden items-start justify-between gap-3 md:flex">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-brand-deep">
-            {UI_TEXT.DEBT_TRACKER}
-          </h1>
-          <p className="mt-1 text-sm text-on-surface-variant">{UI_TEXT.DEBT_TRACKER_SUBTITLE}</p>
-        </div>
-        <Button
-          variant="primary"
-          size="sm"
-          leftIcon={<AddIcon className="h-4 w-4" />}
-          onClick={openAdd}
+      {debts.length > 0 ? (
+        <Section
+          eyebrow={UI_TEXT.TOTAL_DEBT}
+          title={`${CURRENCY_SYMBOL}${formatCurrency(totalBalance)}`}
+          enter
+          enterDelay={1}
         >
-          {UI_TEXT.ADD_DEBT}
-        </Button>
-      </header>
+          <Stack spacing={DS_SPACING.SECTION}>
+            <StrategyToggle value={strategy} onChange={handleStrategyChange} />
+            <PayoffCalculator debts={debts} strategy={strategy} />
+          </Stack>
+        </Section>
+      ) : null}
 
-      {debts.length > 0 && (
-        <>
-          <StrategyToggle value={strategy} onChange={handleStrategyChange} />
-          <PayoffCalculator debts={debts} strategy={strategy} />
-        </>
-      )}
-
-      <section className="space-y-3">
-        {debts.length === 0 ? (
+      <Section enter enterDelay={2}>
+        {status === "loading" && debts.length === 0 ? (
+          <Stack spacing={DS_SPACING.SECTION}>
+            <SkeletonBlock minHeightClassName="min-h-[140px]" label={UI_TEXT.LOADING} />
+            <SkeletonBlock minHeightClassName="min-h-[140px]" label={UI_TEXT.LOADING} />
+          </Stack>
+        ) : debts.length === 0 ? (
           <EmptyState
             icon={<AccountBalanceIcon className="h-6 w-6" />}
             title={UI_TEXT.NO_DEBTS}
             action={
-              <Button
-                variant="primary"
-                size="sm"
-                leftIcon={<AddIcon className="h-4 w-4" />}
-                onClick={openAdd}
-              >
-                {UI_TEXT.ADD_DEBT}
-              </Button>
+              <ShellPrimaryCtaButton label={UI_TEXT.ADD_DEBT} onClick={openAdd} />
             }
           />
         ) : (
-          sorted.map((debt) => {
-            const progressPct =
-              debt.principal > 0
-                ? Math.max(0, Math.min(100, ((debt.principal - debt.balance) / debt.principal) * 100))
-                : 0;
+          <Stack spacing={DS_SPACING.SECTION}>
+            <DsGrid>
+              {sorted.map((debt) => {
+                const progressPct =
+                  debt.principal > 0
+                    ? Math.max(0, Math.min(100, ((debt.principal - debt.balance) / debt.principal) * 100))
+                    : 0;
 
-            return (
-              <article
-                key={debt.id}
-                className="rounded-card border border-outline-variant/60 bg-card p-4 shadow-card"
-              >
-                <div className="mb-3 flex items-start justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary-soft text-primary-main">
-                      {kindIcon(debt.kind)}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-brand-deep">{debt.title}</p>
-                      <p className="text-xs text-on-surface-variant">{kindLabel(debt.kind)}</p>
-                    </div>
-                  </div>
-                  <DebtCardMenu
-                    onEdit={() => openEdit(debt)}
-                    onDelete={() => setPendingDelete(debt)}
-                  />
-                </div>
+                return (
+                  <DsGridItem key={debt.id} size={{ xs: 12, md: 6 }}>
+                    <SurfaceCard dense interactive enter>
+                      <Stack spacing={2}>
+                        <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
+                          <Stack direction="row" spacing={1.5} className="min-w-0">
+                            <Box className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary-soft text-primary-main">
+                              {kindIcon(debt.kind)}
+                            </Box>
+                            <Box className="min-w-0">
+                              <Text variant="body" className="!font-semibold truncate">
+                                {debt.title}
+                              </Text>
+                              <Chip as="span" tone="neutral" size="sm">
+                                {kindLabel(debt.kind)}
+                              </Chip>
+                            </Box>
+                          </Stack>
+                          <DebtCardMenu onEdit={() => openEdit(debt)} onDelete={() => setPendingDelete(debt)} />
+                        </Stack>
 
-                <div className="mb-3 grid grid-cols-3 gap-2">
-                  <div>
-                    <p className="text-[11px] uppercase tracking-wide text-on-surface-variant">
-                      {UI_TEXT.DEBT_BALANCE}
-                    </p>
-                    <p className="mt-0.5 text-sm font-bold text-expense">
-                      {CURRENCY_SYMBOL}{formatCurrency(debt.balance)}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[11px] uppercase tracking-wide text-on-surface-variant">
-                      {UI_TEXT.DEBT_INTEREST_RATE}
-                    </p>
-                    <p className="mt-0.5 text-sm font-semibold text-brand-deep">
-                      {debt.interestRate}%
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[11px] uppercase tracking-wide text-on-surface-variant">
-                      Min Payment
-                    </p>
-                    <p className="mt-0.5 text-sm font-semibold text-brand-deep">
-                      {CURRENCY_SYMBOL}{formatCurrency(debt.minimumPayment)}
-                    </p>
-                  </div>
-                </div>
+                        <DsGrid>
+                          <DsGridItem size={{ xs: 4 }}>
+                            <Text variant="caption" className="uppercase tracking-wide">
+                              {UI_TEXT.DEBT_BALANCE}
+                            </Text>
+                            <Text variant="body" className="!font-bold !text-expense tabular-nums">
+                              {CURRENCY_SYMBOL}
+                              {formatCurrency(debt.balance)}
+                            </Text>
+                          </DsGridItem>
+                          <DsGridItem size={{ xs: 4 }}>
+                            <Text variant="caption" className="uppercase tracking-wide">
+                              {UI_TEXT.DEBT_INTEREST_RATE}
+                            </Text>
+                            <Text variant="body" className="!font-semibold tabular-nums">
+                              {debt.interestRate}%
+                            </Text>
+                          </DsGridItem>
+                          <DsGridItem size={{ xs: 4 }}>
+                            <Text variant="caption" className="uppercase tracking-wide">
+                              {UI_TEXT.DEBT_MINIMUM_PAYMENT}
+                            </Text>
+                            <Text variant="body" className="!font-semibold tabular-nums">
+                              {CURRENCY_SYMBOL}
+                              {formatCurrency(debt.minimumPayment)}
+                            </Text>
+                          </DsGridItem>
+                        </DsGrid>
 
-                {debt.principal > 0 && (
-                  <div>
-                    <div className="mb-1 flex items-center justify-between text-xs text-on-surface-variant">
-                      <span>Paid off</span>
-                      <span>{Math.round(progressPct)}%</span>
-                    </div>
-                    <div className="h-2 overflow-hidden rounded-full bg-surface-low">
-                      <div
-                        className="h-full rounded-full bg-income transition-all"
-                        style={{ width: `${progressPct}%` }}
-                      />
-                    </div>
-                  </div>
-                )}
+                        {debt.principal > 0 ? (
+                          <Box>
+                            <Stack direction="row" justifyContent="space-between">
+                              <Text variant="caption">Paid off</Text>
+                              <Text variant="caption">{Math.round(progressPct)}%</Text>
+                            </Stack>
+                            <Box className="mt-1 h-2 overflow-hidden rounded-full bg-surface-low">
+                              <Box
+                                className="h-full rounded-full bg-income transition-all"
+                                style={{ width: `${progressPct}%` }}
+                              />
+                            </Box>
+                          </Box>
+                        ) : null}
 
-                {debt.dueDay != null && (
-                  <p className="mt-2 text-xs text-on-surface-variant">
-                    {UI_TEXT.DUE} {debt.dueDay} of every month
-                  </p>
-                )}
-              </article>
-            );
-          })
+                        {debt.dueDay != null ? (
+                          <Text variant="caption">
+                            {UI_TEXT.DUE} {debt.dueDay} of every month
+                          </Text>
+                        ) : null}
+                      </Stack>
+                    </SurfaceCard>
+                  </DsGridItem>
+                );
+              })}
+            </DsGrid>
+
+            <button
+              type="button"
+              onClick={openAdd}
+              className="w-full rounded-lg border-2 border-dashed border-primary-soft bg-surface/60 py-4 text-center transition-colors hover:border-primary-main/40 hover:bg-primary-soft/30"
+            >
+              <Stack spacing={1} alignItems="center">
+                <AddIcon className="h-5 w-5 text-primary-main" />
+                <Text variant="body" className="!font-semibold !text-primary-main">
+                  {UI_TEXT.ADD_DEBT}
+                </Text>
+              </Stack>
+            </button>
+          </Stack>
         )}
-
-        {debts.length > 0 && (
-          <button
-            type="button"
-            onClick={openAdd}
-            className="flex w-full flex-col items-center justify-center gap-2 rounded-card border-2 border-dashed border-primary-soft bg-surface/60 px-4 py-6 text-primary-main transition-colors hover:border-primary-main/40 hover:bg-primary-soft/30"
-          >
-            <span className="flex h-9 w-9 items-center justify-center rounded-full border border-primary-soft bg-card shadow-card">
-              <AddIcon className="h-4 w-4" />
-            </span>
-            <span className="text-sm font-semibold">{UI_TEXT.ADD_DEBT}</span>
-          </button>
-        )}
-      </section>
+      </Section>
 
       <DebtModal open={modalOpen} onClose={() => setModalOpen(false)} debt={editing} />
 
@@ -743,6 +777,6 @@ export function DebtScreen() {
         onConfirm={confirmDelete}
         onCancel={() => setPendingDelete(null)}
       />
-    </div>
+    </PageShell>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 
 import { ThemeProvider as MuiThemeProvider } from "@mui/material/styles";
 import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
@@ -10,14 +10,26 @@ import { useTheme } from "@components/providers/ThemeProvider";
 
 import { createBudgetyMuiTheme } from "@lib/muiTheme";
 
+import type { ResolvedTheme } from "@/lib/theme";
+
 /**
- * MUI ThemeProvider + dayjs LocalizationProvider for Budgety Clarity.
- * Consumes CSS tokens via createBudgetyMuiTheme (DatePicker, Dialog, Menu).
- * Nested under the app ThemeProvider so palette tracks light/dark (`html.dark`).
+ * App-wide MUI ThemeProvider + dayjs LocalizationProvider (P0 dual-stack).
+ * Token theme for DatePicker, Dialog, Menu, Skeleton, etc.
+ * Visual craft still uses Tailwind; nested under app ThemeProvider for light/dark.
  */
 export function MuiDatePickerProvider({ children }: { children: ReactNode }) {
   const { resolved } = useTheme();
-  const theme = useMemo(() => createBudgetyMuiTheme(resolved), [resolved]);
+  /**
+   * SSR + first paint use a stable theme so Emotion class names match hydration.
+   * OS / stored preference applies on the next layout frame (Tailwind tokens already FOUC-synced).
+   */
+  const [muiMode, setMuiMode] = useState<ResolvedTheme>("light");
+
+  useLayoutEffect(() => {
+    setMuiMode(resolved);
+  }, [resolved]);
+
+  const theme = useMemo(() => createBudgetyMuiTheme(muiMode), [muiMode]);
 
   return (
     <MuiThemeProvider theme={theme}>

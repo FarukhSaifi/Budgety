@@ -6,6 +6,7 @@ import { v4 as uuidv4 } from "uuid";
 
 import {
   CURRENCY_SYMBOL,
+  FONT_NUMERIC,
   DIALOG_ACTIONS,
   ERROR_MESSAGES,
   NUMBER_FORMAT,
@@ -222,11 +223,8 @@ export function TransactionModal({ open, onClose, transaction }: TransactionModa
               size="md"
               onClick={() => setDeleteConfirmOpen(true)}
               disabled={submitting}
-              leftIcon={<DeleteIcon className="h-3.5 w-3.5" />}
-              className={cn(
-                "mr-auto min-h-11 shrink-0 px-2 font-medium text-on-surface-variant sm:w-auto",
-                "hover:bg-expense-soft/70 hover:text-expense",
-              )}
+              leftIcon={<DeleteIcon className="h-4 w-4" />}
+              className={DIALOG_ACTIONS.DELETE_IN_SPLIT_CLASS}
             >
               {UI_TEXT.DELETE}
             </Button>
@@ -269,7 +267,8 @@ export function TransactionModal({ open, onClose, transaction }: TransactionModa
             <div className="relative">
               <span
                 className={cn(
-                  "pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-xl font-semibold tabular-nums",
+                  FONT_NUMERIC.CLASS_AMOUNT,
+                  "pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-xl font-semibold",
                   isIncome ? "text-income" : "text-expense",
                 )}
                 aria-hidden="true"
@@ -286,7 +285,8 @@ export function TransactionModal({ open, onClose, transaction }: TransactionModa
                 onChange={(e) => update("amount", e.target.value)}
                 placeholder="0.00"
                 className={cn(
-                  "h-14 border-transparent bg-card/90 pl-9 text-2xl font-bold tabular-nums tracking-tight shadow-sm",
+                  FONT_NUMERIC.CLASS_DISPLAY,
+                  "h-14 border-transparent bg-card/90 pl-9 shadow-sm",
                   "placeholder:font-medium placeholder:text-outline",
                   isIncome ? "focus:border-income focus:ring-income/25" : "focus:border-expense focus:ring-expense/25",
                 )}

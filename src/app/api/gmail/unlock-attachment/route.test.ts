@@ -27,6 +27,7 @@ vi.mock("@/lib/gmail/accessToken", () => ({
 
 vi.mock("@/lib/gmail/gmailClient", () => ({
   downloadGmailAttachment: vi.fn(),
+  getGmailMessage: vi.fn(),
 }));
 
 vi.mock("@/lib/statement/chunkedParse", () => ({
@@ -34,7 +35,7 @@ vi.mock("@/lib/statement/chunkedParse", () => ({
 }));
 
 import { resolveGmailAccessToken } from "@/lib/gmail/accessToken";
-import { downloadGmailAttachment } from "@/lib/gmail/gmailClient";
+import { downloadGmailAttachment, getGmailMessage } from "@/lib/gmail/gmailClient";
 import { parsePdfStatementChunked } from "@/lib/statement/chunkedParse";
 import { requireOwnedUserId, UserAuthError } from "@/lib/userAuth";
 
@@ -53,6 +54,18 @@ describe("POST /api/gmail/unlock-attachment", () => {
     vi.mocked(requireOwnedUserId).mockResolvedValue({ userId: "uid-1" } as never);
     vi.mocked(resolveGmailAccessToken).mockResolvedValue({ accessToken: "gmail-tok" } as never);
     vi.mocked(downloadGmailAttachment).mockResolvedValue(new Uint8Array([1, 2, 3]));
+    vi.mocked(getGmailMessage).mockResolvedValue({
+      id: "m1",
+      threadId: "t1",
+      internalDate: "1",
+      from: "bank@example.com",
+      subject: "Statement — password is DOB DDMMYYYY",
+      date: "",
+      bodyText: "Password is your date of birth in DDMMYYYY format",
+      bodyHtml: "",
+      snippet: "",
+      attachments: [],
+    } as never);
     vi.mocked(parsePdfStatementChunked).mockResolvedValue({
       transactions: [{ title: "Test", amount: 10, type: "expense", date: "2025-01-01" }],
       meta: { source: "pdf", chunksSucceeded: 1, chunksFailed: 0 },
@@ -73,11 +86,12 @@ describe("POST /api/gmail/unlock-attachment", () => {
     expect((await res.json()).error).toBe(GMAIL_ERROR_MESSAGES.UNLOCK_MISSING_FIELDS);
   });
 
-  it("returns password-required when pdfPassword missing", async () => {
+  it("derives passwords from holder profile when pdfPassword missing", async () => {
     const res = await POST(jsonRequest({ messageId: "m1", attachmentId: "a1" }));
-    expect(res.status).toBe(STATEMENT_IMPORT.PDF_PASSWORD_REQUIRED_HTTP_STATUS);
+    expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.code).toBe(STATEMENT_IMPORT.PDF_PASSWORD_CODES.REQUIRED);
+    expect(body.transactions).toHaveLength(1);
+    expect(body.meta.pdfUnlockPassword).toBeTruthy();
   });
 
   it("returns 200 with transactions on success", async () => {

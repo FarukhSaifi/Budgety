@@ -56,6 +56,15 @@ export async function extractPdfPages(buffer: ArrayBuffer, password?: string): P
     if (isPdfPasswordException(err)) {
       throw new PdfPasswordError(mapPdfPasswordException(err, password, pdfjs.PasswordResponses));
     }
+    // When a password was supplied, pdf.js often throws non-PasswordException
+    // failures for an incorrect password (worker/response errors). Treat those
+    // as incorrect-password so unlock can try the next derived candidate.
+    if (password?.trim()) {
+      throw new PdfPasswordError(
+        STATEMENT_IMPORT.PDF_PASSWORD_CODES.INCORRECT,
+        err instanceof Error && err.message ? err.message : undefined,
+      );
+    }
     throw err;
   } finally {
     await destroyPdfResource(pdf);

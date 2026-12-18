@@ -2,7 +2,9 @@
 
 import { useMemo, useState } from "react";
 
+import Box from "@mui/material/Box";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 
 import { DESIGN_SYSTEM_UI, DISPLAY_LIMITS, UI_TEXT } from "@constants";
@@ -11,14 +13,17 @@ import { APP_ROUTES } from "@constants/routes";
 
 import { Button } from "@common";
 
+import { SkeletonBlock, Stack, Text } from "@ui";
+
 import { DashboardWidget } from "@components/features/dashboard/DashboardWidget";
-import { TransactionListRow } from "@components/features/transactions/TransactionListRow";
+import { TransactionPanelList } from "@components/features/transactions/TransactionPanelList";
 import { TransactionsDataTable } from "@components/features/transactions/TransactionsDataTable";
 import { TransactionModal } from "@components/screens/transactions/TransactionModal";
 import { useAddTransaction } from "@components/shell/AddTransactionProvider";
 
 import { useCurrencyFormatter } from "@hooks/useCurrencyFormatter";
 import { useAppSelector } from "@store/hooks";
+import { cn } from "@utils/cn";
 import { compareByDateThenCreatedAt } from "@utils/dateUtils";
 
 import type { Transaction } from "@/types";
@@ -26,15 +31,19 @@ import type { Transaction } from "@/types";
 export interface RecentTransactionsCardProps {
   limit?: number;
   className?: string;
+  /** Reserved-height skeleton while priority dashboard data loads. */
+  loading?: boolean;
 }
 
 export function RecentTransactionsCard({
   limit = DISPLAY_LIMITS.PREVIEW_ITEMS,
   className,
+  loading = false,
 }: RecentTransactionsCardProps) {
   const transactions = useAppSelector((s) => s.transactions.items);
   const { formatCurrency } = useCurrencyFormatter();
   const { openAdd } = useAddTransaction();
+  const router = useRouter();
   const [editing, setEditing] = useState<Transaction | null>(null);
 
   const recent = useMemo(
@@ -48,8 +57,9 @@ export function RecentTransactionsCard({
   return (
     <>
       <DashboardWidget
+        flushList
         title={DESIGN_SYSTEM_UI.RECENT_ACTIVITY}
-        className={className}
+        className={cn(loading && "min-h-[431px]", className)}
         action={
           <Link
             href={APP_ROUTES.transactions}
@@ -59,38 +69,38 @@ export function RecentTransactionsCard({
           </Link>
         }
       >
-        {recent.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 px-2 py-6 text-center">
-            <p className="text-sm text-on-surface-variant">{UI_TEXT.NO_TRANSACTIONS}</p>
-            <div className="flex flex-wrap justify-center gap-2">
+        {loading ? (
+          <SkeletonBlock
+            className="w-full !border-0 !bg-transparent !p-0 !shadow-none"
+            minHeightClassName="min-h-[360px]"
+            label={DESIGN_SYSTEM_UI.LOADING_ROWS}
+          />
+        ) : recent.length === 0 ? (
+          <Stack spacing={2} alignItems="center" className="px-2 py-6 text-center">
+            <Text variant="caption">{UI_TEXT.NO_TRANSACTIONS}</Text>
+            <Stack direction="row" spacing={1} flexWrap="wrap" justifyContent="center">
               <Button size="sm" onClick={openAdd}>
                 {UI_TEXT.ADD_TRANSACTION}
               </Button>
-              <Link
-                href={APP_ROUTES.transactionsImport}
-                className="inline-flex min-h-9 items-center rounded-lg border border-outline-variant/60 bg-card px-3 text-xs font-semibold text-brand-deep"
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => router.push(APP_ROUTES.transactionsImport)}
               >
                 {UI_TEXT.IMPORT_BANK_STATEMENT}
-              </Link>
-            </div>
-          </div>
+              </Button>
+            </Stack>
+          </Stack>
         ) : (
           <>
-            {/* Phone: card-stack rows (same field model as table columns) */}
-            <ul className="divide-y divide-outline-variant/40 md:hidden">
-              {recent.map((tx) => (
-                <li key={tx.id}>
-                  <TransactionListRow
-                    transaction={tx}
-                    formatCurrency={formatCurrency}
-                    variant="recent"
-                    onClick={() => setEditing(tx)}
-                  />
-                </li>
-              ))}
-            </ul>
-            {/* md+: compact TanStack table */}
-            <div className="hidden md:block">
+            <Box className="md:hidden">
+              <TransactionPanelList
+                transactions={recent}
+                formatCurrency={formatCurrency}
+                onSelect={setEditing}
+              />
+            </Box>
+            <Box className="hidden md:block">
               <TransactionsDataTable
                 rows={recent}
                 compact
@@ -99,7 +109,7 @@ export function RecentTransactionsCard({
                 emptyMessage={UI_TEXT.NO_TRANSACTIONS}
                 className="rounded-md"
               />
-            </div>
+            </Box>
           </>
         )}
       </DashboardWidget>

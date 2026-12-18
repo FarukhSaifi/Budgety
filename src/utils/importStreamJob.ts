@@ -55,8 +55,10 @@ export function attachSourceToRows(rows: StagingRow[], source: ImportStreamSourc
     ...row,
     sourceFileId: source.id,
     sourceFileName: source.name,
-    sourceMessageId: source.messageId,
-    sourceAttachmentId: source.attachmentId,
+    sourceMessageId: source.messageId ?? row.sourceMessageId,
+    sourceAttachmentId: source.attachmentId ?? row.sourceAttachmentId,
+    cardIssuer: row.cardIssuer || source.bankLabel || null,
+    statementPeriod: row.statementPeriod || source.statementPeriod || null,
   }));
 }
 

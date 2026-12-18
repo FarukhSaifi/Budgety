@@ -1,6 +1,6 @@
 # Budgety design system & full application redesign plan
 
-**Status:** In progress — Phases 0–5 token migration + shell chrome unification (2026-12-18)  
+**Status:** In progress — shell CTAs + page headers (Bills, Goals, Budgets, Split, Rules) aligned to `Section` / `PRIMARY_CTA_BTN_CLASS` (2026-12-19)  
 **Date:** 2026-12-18  
 **Constraint:** Do not edit the Gmail money sync plan file
 
@@ -230,5 +230,12 @@ Shared library under e.g. `src/components/ui/` (plan name; exact path at impleme
 | `ThemeToggleIconButton` + `THEME_TOGGLE.ICON_BTN_CLASS` | TopBar day/night control stays **circular** (`rounded-full`) |
 | `PAGE_LAYOUT.SCREEN_ROOT_CLASS` | Standard screen wrapper |
 | **Remaining** | Roll `PageHeader` to all `SELF_HEADER_TABS` screens; bills sticky mobile header; bills TanStack lists |
+
+### Mobile vs desktop component split (2026-12-19)
+
+- Prefer **one shared component** when layout is simple (e.g. `PageSectionPrimaryAddActions` for single add CTAs).
+- When breakpoints produce many `md:` / `xl:` branches or different interaction models (multi-CTA headers, toolbars), split into `*Mobile` + `*Desktop` (or `*MobileView` / `*DesktopView`) and compose with `MobileOnly` / `DesktopOnly` from `@ui`.
+- Reuse shell primitives: `ShellPrimaryCtaButton`, `PageSectionPrimaryAddActions`, `SHELL_LAYOUT` tokens, Stitch icons from `@components/icons`.
+- Examples: `BillsSectionHeaderActions`, `TransactionsScreenToolbar`, `AnalyticsSectionHeaderActions`.
 
 Gmail money sync plan file remains **unchanged**.

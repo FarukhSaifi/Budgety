@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { SHELL_LAYOUT } from "@constants";
 
 import { MobileShellMenuButton } from "@components/shell/ShellMobileNav";
+import { Text } from "@components/ui/Text";
 
 import { cn } from "@utils/cn";
 
@@ -34,9 +35,13 @@ export function PageHeader({
       <div className="flex min-w-0 flex-1 items-center gap-2">
         {showMobileMenu ? <MobileShellMenuButton /> : null}
         <div className="min-w-0">
-          <h1 className="truncate text-xl font-bold tracking-tight text-brand-deep">{title}</h1>
+          <Text variant="title" component="h1" truncate>
+            {title}
+          </Text>
           {subtitle ? (
-            <p className="truncate text-sm text-on-surface-variant">{subtitle}</p>
+            <Text variant="caption" truncate>
+              {subtitle}
+            </Text>
           ) : null}
         </div>
       </div>

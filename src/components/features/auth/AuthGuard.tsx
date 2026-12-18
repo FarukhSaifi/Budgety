@@ -38,20 +38,28 @@ export default function AuthGuard({ children, guestOnly = false }: AuthGuardProp
   }, [initialized, user, guestOnly, router]);
 
   if (!initialized) {
+    // Keep app chrome + page tree mounted (skeletons) so home does not
+    // jump from a centered spinner (~viewport) to the full dashboard.
+    if (guestOnly) {
+      return (
+        <div className="flex min-h-screen items-center justify-center bg-gray-50">
+          <Spinner label={UI_TEXT.LOADING} />
+        </div>
+      );
+    }
+    return <>{children}</>;
+  }
+
+  // Redirect tick: keep shell mounted for app routes; spinner only on guest routes.
+  if (guestOnly && user) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-gray-50">
         <Spinner label={UI_TEXT.LOADING} />
       </div>
     );
   }
-
-  // Avoid flashing protected/guest content during the redirect tick.
-  if ((guestOnly && user) || (!guestOnly && !user)) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-gray-50">
-        <Spinner label={UI_TEXT.LOADING} />
-      </div>
-    );
+  if (!guestOnly && !user) {
+    return <>{children}</>;
   }
 
   return <>{children}</>;

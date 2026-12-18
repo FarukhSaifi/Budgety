@@ -4,9 +4,20 @@ import { useMemo } from "react";
 
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
-import { CHART_CONFIG, CURRENCY_SYMBOL, DISPLAY_LIMITS, FONT_NUMERIC, UI_TEXT, VIEW_PERIODS } from "@constants";
+import {
+  CHART_CONFIG,
+  CURRENCY_SYMBOL,
+  DESIGN_SYSTEM_UI,
+  DISPLAY_LIMITS,
+  UI_TEXT,
+  VIEW_PERIODS,
+} from "@constants";
 
+import { Text } from "@ui";
+
+import { dashboardChartPlotStyle } from "@components/features/dashboard/chartWidgetLayout";
 import { DashboardWidget } from "@components/features/dashboard/DashboardWidget";
+
 
 import { useCurrencyFormatter } from "@hooks/useCurrencyFormatter";
 import { useUiPeriod } from "@hooks/useUiPeriod";
@@ -14,6 +25,7 @@ import { useAppSelector } from "@store/hooks";
 import { exportChartData } from "@utils/exportUtils";
 import { buildRollingMonthTrend } from "@utils/periodFilter";
 
+import { chartAxisTickStyle, chartTooltipNumericFont } from "@/lib/chartTypography";
 import { CHART_THEME_COLORS } from "@/lib/theme";
 import type { ViewPeriod } from "@/types";
 
@@ -71,18 +83,28 @@ export default function MonthlyTrendChart({ className = "" }: MonthlyTrendChartP
 
   const empty = chartData.every((d) => d.Income === 0 && d.Expense === 0);
 
+  const legendLabel = (value: string) =>
+    value === "Expense" ? UI_TEXT.EXPENSE : value === "Income" ? UI_TEXT.INCOME : value;
+
   return (
     <DashboardWidget
-      title={UI_TEXT.MONTHLY_TREND}
+      title={DESIGN_SYSTEM_UI.DASHBOARD_MONTHLY_TREND}
       onExport={handleExport}
       className={className}
+      quietTitle
+      fillHeight
     >
       {empty ? (
-        <div className="flex h-[280px] items-center justify-center">
-          <p className="text-sm text-on-surface-variant">{UI_TEXT.NO_DATA_AVAILABLE}</p>
+        <div
+          className="flex items-center justify-center px-2 text-center"
+          style={dashboardChartPlotStyle}
+        >
+          <Text variant="caption" color="muted">
+            {UI_TEXT.NO_DATA_AVAILABLE}
+          </Text>
         </div>
       ) : (
-        <div style={{ height: CHART_CONFIG.DEFAULT_CHART_HEIGHT }}>
+        <div style={dashboardChartPlotStyle}>
           <ResponsiveContainer width="100%" height="100%">
             <BarChart
               data={chartData}
@@ -97,21 +119,13 @@ export default function MonthlyTrendChart({ className = "" }: MonthlyTrendChartP
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={CHART_THEME_COLORS.GRID} />
               <XAxis
                 dataKey="label"
-                tick={{
-                  fontSize: CHART_CONFIG.TICK_FONT_SIZE,
-                  fill: CHART_THEME_COLORS.TICK,
-                  fontFamily: FONT_NUMERIC.STACK,
-                }}
+                tick={chartAxisTickStyle("md")}
                 axisLine={false}
                 tickLine={false}
               />
               <YAxis
                 tickFormatter={(v) => `${CURRENCY_SYMBOL}${formatCompactCurrency(Number(v) || 0)}`}
-                tick={{
-                  fontSize: CHART_CONFIG.TICK_FONT_SIZE,
-                  fill: CHART_THEME_COLORS.TICK,
-                  fontFamily: FONT_NUMERIC.STACK,
-                }}
+                tick={chartAxisTickStyle("md")}
                 axisLine={false}
                 tickLine={false}
                 width={CHART_CONFIG.Y_AXIS_WIDTH}
@@ -119,16 +133,22 @@ export default function MonthlyTrendChart({ className = "" }: MonthlyTrendChartP
               />
               <Tooltip
                 formatter={(value) => formatCurrencyForChart(Number(value))}
-                contentStyle={{ ...TOOLTIP_STYLE, fontFamily: FONT_NUMERIC.STACK }}
+                contentStyle={{ ...TOOLTIP_STYLE, ...chartTooltipNumericFont() }}
                 labelStyle={{ color: "var(--color-on-surface)", fontFamily: "var(--font-sans)" }}
-                itemStyle={{ color: "var(--color-on-surface-variant)", fontFamily: FONT_NUMERIC.STACK }}
+                itemStyle={{
+                  color: "var(--color-on-surface-variant)",
+                  ...chartTooltipNumericFont(),
+                }}
               />
               <Legend
                 iconType="circle"
+                iconSize={8}
+                formatter={legendLabel}
                 wrapperStyle={{
-                  fontSize: 12,
-                  paddingTop: 8,
+                  fontSize: CHART_CONFIG.DASHBOARD_LEGEND_FONT_SIZE,
+                  paddingTop: 6,
                   color: "var(--color-on-surface-variant)",
+                  opacity: 0.9,
                 }}
               />
               <Bar

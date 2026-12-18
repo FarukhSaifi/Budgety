@@ -16,7 +16,7 @@ export interface DialogActionsProps {
   layout?: DialogActionsLayout;
 }
 
-/** Standard modal footer action row — stacks full-width on large phones, inline from `sm`. */
+/** Standard modal footer action row — stacks on mobile, inline from `sm`. */
 export function DialogActions({ children, className, layout = "end" }: DialogActionsProps) {
   return (
     <div

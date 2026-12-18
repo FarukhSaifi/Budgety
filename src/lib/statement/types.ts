@@ -19,6 +19,16 @@ export interface ParsedStatementTransaction extends AiNearDuplicateFlags {
   sourceMessageId?: string;
   /** Gmail attachment id when row came from a statement PDF/CSV. */
   sourceAttachmentId?: string;
+  /** Card / account issuer (e.g. ICICI) when inferred from the source email. */
+  cardIssuer?: string | null;
+  /** Last four digits of the card or account mask. */
+  cardLast4?: string | null;
+  /** Distinguishes credit card vs debit card vs bank account. */
+  cardKind?: "credit" | "debit" | "bank" | null;
+  /** Password that successfully unlocked the source statement PDF (server-only import). */
+  statementPdfPassword?: string | null;
+  /** Rule id used to derive statementPdfPassword (e.g. name4_dob_ddmm). */
+  statementPdfPasswordRule?: string | null;
 }
 
 export type StatementFileKind = "csv" | "pdf";
@@ -107,6 +117,11 @@ export interface ParseStatementSuccess {
     totalChunks?: number;
     chunkErrors?: string[];
     aiNearDuplicate?: AiNearDuplicateMeta;
+    /** Password that unlocked this Gmail PDF (when derived/tried server-side). */
+    pdfUnlockPassword?: string;
+    pdfUnlockRuleId?: string;
+    pdfUnlockPatternId?: string;
+    pdfUnlockBankLabel?: string;
   };
 }
 

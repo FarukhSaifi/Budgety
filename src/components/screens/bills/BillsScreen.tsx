@@ -6,17 +6,20 @@ import {
   CURRENCY_SYMBOL,
   DATE_CONSTANTS,
   DESIGN_SYSTEM_UI,
-  PAGE_LAYOUT,
-  RESPONSIVE,
+  ICON_SYSTEM,
   UI_TEXT,
 } from "@constants";
 
-import { Button, ConfirmDialog, EmptyState, PageHeader } from "@common";
+import {
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  PageShell,
+  Section,
+} from "@ui";
 
 import {
-  AddIcon,
   ArrowForwardIcon,
-  CalendarMonthIcon,
   EventRepeatIcon,
   SearchIcon,
 } from "@components/icons";
@@ -25,7 +28,6 @@ import { useCurrencyFormatter } from "@hooks/useCurrencyFormatter";
 import { useAppDispatch, useAppSelector } from "@store/hooks";
 import { deleteBill, markBillPaid } from "@store/slices/billsSlice";
 import { deleteRecurring } from "@store/slices/recurringSlice";
-import { cn } from "@utils/cn";
 import { showError, showSuccess } from "@utils/toast";
 
 import type { Bill, RecurringTransaction } from "@/types";
@@ -43,6 +45,9 @@ import {
   type BillTab,
 } from "./billHelpers";
 import { BillModal } from "./BillModal";
+import { BillsAddBillPrimaryCta } from "./BillsAddBillPrimaryCta";
+import { BillsMobileQuickActions } from "./BillsMobileQuickActions";
+import { BillsSectionHeaderActions } from "./BillsSectionHeaderActions";
 import { BillsSummaryBar } from "./BillsSummaryBar";
 import { BillsTabs } from "./BillsTabs";
 import { BillsTimeline } from "./BillsTimeline";
@@ -144,69 +149,36 @@ export function BillsScreen() {
     setBillModalOpen(true);
   };
 
+  const openAddRecurring = () => {
+    setEditingRecurring(null);
+    setRecurringModalOpen(true);
+  };
+
   const openEditBill = (bill: Bill) => {
     setEditingBill(bill);
     setBillModalOpen(true);
   };
 
   return (
-    <div className={cn("relative mx-auto pb-36 md:pb-0", PAGE_LAYOUT.MAX_WIDTH_CLASS, PAGE_LAYOUT.SECTION_GAP_CLASS)}>
-      <PageHeader
-        className="md:hidden"
+    <PageShell className="relative pb-36 md:pb-0">
+      <Section
         title={UI_TEXT.BILLS_AND_RECURRING}
-        trailing={
-          <button
-            type="button"
-            onClick={() => setSearchOpen((v) => !v)}
-            className={cn(
-              RESPONSIVE.TOUCH_TARGET_CLASS,
-              "inline-flex items-center justify-center rounded-full transition-colors hover:bg-surface-container",
-            )}
-            aria-label={UI_TEXT.SEARCH_LABEL}
-            aria-pressed={searchOpen}
-          >
-            <SearchIcon className="h-5 w-5 text-on-surface-variant" />
-          </button>
+        titleComponent="h1"
+        titleClassName="md:hidden"
+        eyebrow={UI_TEXT.BILLS_PAGE_SUBTITLE}
+        actions={
+          <BillsSectionHeaderActions
+            calendarOpen={calendarOpen}
+            onToggleCalendar={() => setCalendarOpen((v) => !v)}
+            onAddRecurring={openAddRecurring}
+            onAddBill={openAddBill}
+            searchOpen={searchOpen}
+            onToggleSearch={() => setSearchOpen((v) => !v)}
+          />
         }
+        pageToolbarHeader
+        enter
       />
-
-      {/* Desktop header */}
-      <div className="mb-5 hidden items-end justify-between gap-3 md:flex">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight text-brand-deep">
-            {UI_TEXT.BILLS_AND_RECURRING}
-          </h2>
-          <p className="text-sm text-on-surface-variant">{UI_TEXT.PAYMENTS_CALENDAR}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            leftIcon={<CalendarMonthIcon className="h-4 w-4" />}
-            onClick={() => setCalendarOpen((v) => !v)}
-          >
-            {calendarOpen ? UI_TEXT.HIDE_CALENDAR : UI_TEXT.SHOW_CALENDAR}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            leftIcon={<EventRepeatIcon className="h-4 w-4" />}
-            onClick={() => {
-              setEditingRecurring(null);
-              setRecurringModalOpen(true);
-            }}
-          >
-            {UI_TEXT.ADD_RECURRING_TRANSACTION_TITLE}
-          </Button>
-          <Button
-            size="sm"
-            leftIcon={<AddIcon className="h-4 w-4" />}
-            onClick={openAddBill}
-          >
-            {UI_TEXT.ADD_BILL_REMINDER_TITLE}
-          </Button>
-        </div>
-      </div>
 
       {searchOpen && (
         <div className="mb-3 md:hidden">
@@ -276,27 +248,11 @@ export function BillsScreen() {
             className="-mx-margin-mobile px-0 md:mx-0 md:mb-4 md:rounded-none"
           />
 
-          {/* Mobile quick actions */}
-          <div className="mt-4 flex gap-2 md:hidden">
-            <Button
-              size="sm"
-              fullWidth
-              leftIcon={<AddIcon className="h-4 w-4" />}
-              onClick={openAddBill}
-            >
-              {UI_TEXT.ADD_BILL_REMINDER_TITLE}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              className="shrink-0"
-              leftIcon={<CalendarMonthIcon className="h-4 w-4" />}
-              onClick={() => setCalendarOpen((v) => !v)}
-              aria-label={
-                calendarOpen ? UI_TEXT.HIDE_CALENDAR : UI_TEXT.SHOW_CALENDAR
-              }
-            />
-          </div>
+          <BillsMobileQuickActions
+            calendarOpen={calendarOpen}
+            onToggleCalendar={() => setCalendarOpen((v) => !v)}
+            onAddBill={openAddBill}
+          />
 
           {calendarOpen && (
             <div className="mt-4 md:hidden">
@@ -316,11 +272,7 @@ export function BillsScreen() {
                     ? UI_TEXT.NO_BILL_REMINDERS
                     : UI_TEXT.NO_BILLS_MATCH
                 }
-                action={
-                  <Button onClick={openAddBill}>
-                    {UI_TEXT.ADD_BILL_REMINDER_TITLE}
-                  </Button>
-                }
+                action={<BillsAddBillPrimaryCta onClick={openAddBill} />}
               />
             </div>
           ) : (
@@ -372,14 +324,12 @@ export function BillsScreen() {
               </h3>
               <Button
                 size="sm"
-                variant="ghost"
-                leftIcon={<AddIcon className="h-4 w-4" />}
-                onClick={() => {
-                  setEditingRecurring(null);
-                  setRecurringModalOpen(true);
-                }}
+                variant="outline"
+                leftIcon={<EventRepeatIcon className={ICON_SYSTEM.SIZE_CLASS.xs} />}
+                onClick={openAddRecurring}
+                aria-label={UI_TEXT.ADD_RECURRING_TRANSACTION_TITLE}
               >
-                {UI_TEXT.ADD_RECURRING}
+                {DESIGN_SYSTEM_UI.ADD_RECURRING_CTA}
               </Button>
             </div>
 
@@ -387,16 +337,15 @@ export function BillsScreen() {
               <EmptyState
                 title={UI_TEXT.NO_RECURRING_TRANSACTIONS}
                 action={
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingRecurring(null);
-                      setRecurringModalOpen(true);
-                    }}
-                    className="inline-flex min-h-11 items-center rounded-lg bg-primary-main px-4 text-sm font-semibold text-white"
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    leftIcon={<EventRepeatIcon className={ICON_SYSTEM.SIZE_CLASS.xs} />}
+                    onClick={openAddRecurring}
+                    aria-label={UI_TEXT.ADD_RECURRING_TRANSACTION_TITLE}
                   >
                     {DESIGN_SYSTEM_UI.ADD_RECURRING_CTA}
-                  </button>
+                  </Button>
                 }
               />
             ) : (
@@ -515,6 +464,6 @@ export function BillsScreen() {
           }
         }}
       />
-    </div>
+    </PageShell>
   );
 }

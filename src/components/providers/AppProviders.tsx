@@ -2,11 +2,11 @@
 
 import type { ReactNode } from "react";
 
-import { ToastContainer } from "react-toastify";
-
-import { TIMEOUTS } from "@constants";
+import GlobalStyles from "@mui/material/GlobalStyles";
 
 import { ErrorBoundary } from "@common";
+
+import { ToastHost } from "@ui";
 
 import AuthBootstrap from "@components/providers/AuthBootstrap";
 import { MuiDatePickerProvider } from "@components/providers/MuiDatePickerProvider";
@@ -15,21 +15,12 @@ import { ThemeProvider, useTheme } from "@components/providers/ThemeProvider";
 import { AuthProvider } from "@context/AuthContext";
 import ReduxProvider from "@store/ReduxProvider";
 
+/** Keep MUI styles under `mui` so Tailwind utilities can override when needed. */
+const MUI_CSS_LAYER_ORDER = "@layer theme, base, mui, components, utilities;";
+
 function ThemedToasts() {
   const { resolved } = useTheme();
-  return (
-    <ToastContainer
-      position="top-right"
-      autoClose={TIMEOUTS.TOAST_SUCCESS}
-      hideProgressBar={false}
-      newestOnTop
-      closeOnClick
-      pauseOnFocusLoss
-      draggable
-      pauseOnHover
-      theme={resolved === "dark" ? "dark" : "light"}
-    />
-  );
+  return <ToastHost theme={resolved === "dark" ? "dark" : "light"} />;
 }
 
 /**
@@ -40,6 +31,7 @@ function ThemedToasts() {
 export default function AppProviders({ children }: { children: ReactNode }) {
   return (
     <ErrorBoundary>
+      <GlobalStyles styles={MUI_CSS_LAYER_ORDER} />
       <ReduxProvider>
         <ThemeProvider>
           <MuiDatePickerProvider>

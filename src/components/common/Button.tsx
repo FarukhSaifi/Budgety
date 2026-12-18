@@ -2,6 +2,8 @@
 
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 
+import { ICON_SYSTEM } from "@constants";
+
 import { cn } from "@utils/cn";
 
 export type ButtonVariant =
@@ -60,9 +62,11 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       type={type}
       disabled={disabled || loading}
       className={cn(
-        "inline-flex items-center justify-center rounded-xl font-medium transition-colors",
+        "inline-flex items-center justify-center rounded-xl font-medium",
+        ICON_SYSTEM.TRANSITION_CLASS,
+        ICON_SYSTEM.PRESS_CLASS,
         "focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1",
-        "disabled:cursor-not-allowed disabled:opacity-60",
+        "disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100",
         VARIANT_CLASSES[variant],
         SIZE_CLASSES[size],
         fullWidth && "w-full",

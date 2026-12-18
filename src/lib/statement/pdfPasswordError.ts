@@ -111,9 +111,21 @@ export function isPdfPasswordError(err: unknown): err is PdfPasswordError {
 export function isPdfPasswordException(err: unknown): err is { name: string; code?: number; message?: string } {
   if (!err || typeof err !== "object") return false;
   const candidate = err as { name?: string; message?: string };
-  if (candidate.name === "PasswordException") return true;
+  // pdf.js / pdfjs-dist variants for locked PDFs (wrong or missing password).
+  if (
+    candidate.name === "PasswordException" ||
+    candidate.name === "PasswordError" ||
+    candidate.name === "ResponseException" ||
+    candidate.name === "UnexpectedResponseException"
+  ) {
+    return true;
+  }
   const message = typeof candidate.message === "string" ? candidate.message.toLowerCase() : "";
-  return message.includes("password") && (message.includes("incorrect") || message.includes("no password"));
+  if (!message) return false;
+  if (message.includes("password")) return true;
+  // Wrong passwords sometimes surface as generic encrypt / security failures.
+  if (message.includes("encrypt") || message.includes("cipher") || message.includes("decrypt")) return true;
+  return false;
 }
 
 /**

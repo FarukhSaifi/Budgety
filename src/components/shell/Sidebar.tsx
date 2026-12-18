@@ -29,7 +29,11 @@ export function Sidebar() {
     >
       <Link
         href="/"
-        className="mb-6 flex h-11 w-11 items-center justify-center overflow-hidden rounded-2xl shadow-glow"
+        className={cn(
+          "mb-6 flex h-11 w-11 items-center justify-center overflow-hidden rounded-2xl shadow-glow",
+          ICON_SYSTEM.PRESS_CLASS,
+          ICON_SYSTEM.TRANSITION_CLASS,
+        )}
       >
         <Image
           src={APP_LOGO_SRC}
@@ -55,9 +59,7 @@ export function Sidebar() {
               className={cn(
                 "group flex h-14 w-16 flex-col items-center justify-center gap-1 rounded-2xl text-[11px] font-medium",
                 ICON_SYSTEM.NAV_ITEM_CLASS,
-                isActive
-                  ? "bg-primary-soft text-primary-main"
-                  : "text-on-surface-variant hover:bg-surface-low hover:text-brand-deep",
+                isActive && ICON_SYSTEM.NAV_ITEM_ACTIVE_CLASS,
               )}
             >
               <Icon className={cn(ICON_SYSTEM.SIZE_CLASS.sm, ICON_SYSTEM.TRANSITION_CLASS)} />
@@ -79,9 +81,7 @@ export function Sidebar() {
               className={cn(
                 "group flex h-14 w-16 flex-col items-center justify-center gap-1 rounded-2xl text-[11px] font-medium",
                 ICON_SYSTEM.NAV_ITEM_CLASS,
-                isActive
-                  ? "bg-primary-soft text-primary-main"
-                  : "text-on-surface-variant hover:bg-surface-low hover:text-brand-deep",
+                isActive && ICON_SYSTEM.NAV_ITEM_ACTIVE_CLASS,
               )}
             >
               <Icon className={cn(ICON_SYSTEM.SIZE_CLASS.sm, ICON_SYSTEM.TRANSITION_CLASS)} />

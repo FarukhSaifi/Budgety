@@ -4,7 +4,15 @@ import { useEffect, useRef, useState } from "react";
 
 import dynamic from "next/dynamic";
 
-import { DESIGN_SYSTEM_UI, MONTHS, UI_TEXT, VIEW_PERIOD_LABELS, VIEW_PERIODS } from "@constants";
+import {
+  DATE_FORMAT_MONTH_YEAR,
+  DESIGN_SYSTEM_UI,
+  FONT_NUMERIC,
+  MONTHS,
+  UI_TEXT,
+  VIEW_PERIOD_LABELS,
+  VIEW_PERIODS,
+} from "@constants";
 
 import { Select } from "@common";
 
@@ -140,10 +148,14 @@ export function PeriodPicker({
         aria-haspopup="dialog"
         aria-label={UI_TEXT.SELECT_PERIOD}
         className={cn(
-          "inline-flex max-w-full items-center font-medium tabular-nums text-brand-deep transition-colors duration-fast ease-standard hover:bg-surface-low",
-          "min-h-11",
+          FONT_NUMERIC.CLASS,
+          "inline-flex max-w-full items-center font-semibold transition-colors duration-fast ease-standard hover:bg-surface-high/80",
+          variant === "chip" ? "min-h-9 md:min-h-11" : "min-h-11",
           variant === "chip"
-            ? "gap-1 rounded-full border border-outline-variant/60 bg-card px-3 py-2 text-xs text-on-surface-variant sm:py-1.5"
+            ? cn(
+                "gap-0.5 rounded-full border border-outline-variant/60 bg-surface-low/90 px-2.5 text-xs text-brand-deep ring-1 ring-outline-variant/35",
+                "h-9 min-h-9 max-md:py-0 md:gap-1 md:px-3 md:py-1.5",
+              )
             : "gap-1.5 rounded-lg border border-outline-variant/60 bg-card px-3 py-2 text-sm sm:py-1.5",
         )}
       >
@@ -214,7 +226,7 @@ export function PeriodPicker({
                 value={monthAnchorIso(selectedMonth, selectedYear)}
                 views={["year", "month"]}
                 openTo="month"
-                format="MMM YYYY"
+                format={DATE_FORMAT_MONTH_YEAR}
                 onChange={(iso) => {
                   if (!iso) return;
                   const [y, m] = iso.split("-").map(Number);

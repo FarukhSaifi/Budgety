@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import Link from "next/link";
 
@@ -9,6 +9,8 @@ import { DESIGN_SYSTEM_UI, ONBOARDING_DISMISS_STORAGE_PREFIX } from "@constants"
 import { APP_ROUTES } from "@constants/routes";
 
 import { Button } from "@common";
+
+import { Text } from "@ui";
 
 import { CheckCircleIcon, CloseIcon } from "@components/icons";
 import { useAddTransaction } from "@components/shell/AddTransactionProvider";
@@ -21,6 +23,8 @@ export interface GettingStartedCardProps {
   transactionCount: number;
   budgetCount: number;
   billCount: number;
+  /** Reserve height while auth or priority dashboard data is still loading. */
+  booting?: boolean;
   onOpenBudget?: () => void;
   onOpenBill?: () => void;
   className?: string;
@@ -48,13 +52,18 @@ export function GettingStartedCard({
   transactionCount,
   budgetCount,
   billCount,
+  booting = false,
   onOpenBudget,
   onOpenBill,
   className,
 }: GettingStartedCardProps) {
   const { openAdd } = useAddTransaction();
   const navigateToTab = useAppNavigation();
-  const [dismissed, setDismissed] = useState(() => readDismissed(userId));
+  const [dismissed, setDismissed] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    setDismissed(readDismissed(userId));
+  }, [userId]);
 
   const steps = useMemo(
     () => [
@@ -90,7 +99,13 @@ export function GettingStartedCard({
     setDismissed(true);
   }, [userId]);
 
-  if (dismissed || !userId) return null;
+  /**
+   * Wait until auth/data hydrate and localStorage dismiss is known.
+   * Showing an incomplete card while counts are still 0, then collapsing when
+   * data arrives, is the main home layout jump.
+   */
+  if (booting || dismissed === null || !userId) return null;
+  if (dismissed) return null;
   if (transactionCount > 0 && budgetCount > 0 && billCount > 0) return null;
 
   return (
@@ -103,9 +118,14 @@ export function GettingStartedCard({
     >
       <div className="mb-4 flex items-start justify-between gap-3">
         <div>
-          <h2 id="getting-started-heading" className="text-base font-bold text-brand-deep">
+          <Text
+            id="getting-started-heading"
+            component="h2"
+            variant="body"
+            className="!text-sm !font-semibold md:!text-sm"
+          >
             {DESIGN_SYSTEM_UI.GETTING_STARTED_TITLE}
-          </h2>
+          </Text>
           <p className="mt-1 text-xs text-on-surface-variant">
             {progressPct}% complete · {completed}/{steps.length} steps
           </p>

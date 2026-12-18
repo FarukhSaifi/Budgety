@@ -2,6 +2,8 @@
 
 import { CURRENCY_SYMBOL, STITCH_CHART_COLORS, UI_TEXT } from "@constants";
 
+import { Text } from "@ui";
+
 import { CloseIcon } from "@components/icons";
 
 import { cn } from "@utils/cn";
@@ -93,10 +95,10 @@ export function SpendSummaryBar({
             </button>
           ) : null}
         </div>
-        <p className="shrink-0 text-xl font-bold tabular-nums text-brand-deep">
+        <Text variant="numeric" component="p" className="shrink-0 !text-xl md:!text-2xl">
           {CURRENCY_SYMBOL}
           {formatCurrency(total)}
-        </p>
+        </Text>
       </div>
 
       <div

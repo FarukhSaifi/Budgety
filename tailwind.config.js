@@ -62,9 +62,9 @@ export default {
         },
       },
       fontFamily: {
-        sans: ["var(--font-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
-        mono: ["var(--font-numeric)", "ui-monospace", "monospace"],
-        numeric: ["var(--font-numeric)", "ui-monospace", "monospace"],
+        sans: ["var(--font-sans)","ui-monospace", "monospace" ],
+        mono: ["var(--font-sans)", "ui-monospace", "monospace"],
+        numeric: ["var(--font-numeric)", "ui-sans-serif", "system-ui", "sans-serif"],
       },
       fontSize: {
         xs: ["var(--text-xs)", { lineHeight: "var(--leading-normal)" }],

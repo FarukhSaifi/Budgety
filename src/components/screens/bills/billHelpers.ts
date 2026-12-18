@@ -1,4 +1,4 @@
-import { DATE_CONSTANTS, RECURRENCE_LABELS, UI_TEXT } from "@constants";
+import { DATE_CONSTANTS, DATE_FORMAT, RECURRENCE_LABELS, UI_TEXT } from "@constants";
 
 import type { IconComponent } from "@components/icons";
 import {
@@ -10,6 +10,8 @@ import {
   ScheduleIcon,
   WifiIcon,
 } from "@components/icons";
+
+import { parseDate } from "@utils/dateUtils";
 
 import type { Bill, BillStatus } from "@/types";
 
@@ -120,9 +122,8 @@ export function formatDueRelative(dueDate: string): string {
 }
 
 export function formatDueShortLabel(dueDate: string): string {
-  const d = new Date(dueDate);
-  if (Number.isNaN(d.getTime())) return dueDate;
-  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  const d = parseDate(dueDate);
+  return d ? d.format(DATE_FORMAT) : dueDate;
 }
 
 export function formatTimelineDate(dueDate: string, overdue: boolean): string {

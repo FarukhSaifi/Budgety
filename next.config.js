@@ -3,6 +3,7 @@ const firebaseProjectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "budget
 
 const nextConfig = {
   reactStrictMode: true,
+  output: "standalone",
   serverExternalPackages: ["pdfjs-dist", "firebase-admin"],
   experimental: {
     optimizePackageImports: [
@@ -63,7 +64,6 @@ const nextConfig = {
       },
     ];
   },
-  allowedDevOrigins: ["192.168.1.67"],
 };
 
 export default nextConfig;

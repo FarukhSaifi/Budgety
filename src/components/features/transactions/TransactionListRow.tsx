@@ -2,9 +2,9 @@
 
 import { createElement, memo } from "react";
 
-import { CURRENCY_SYMBOL, DESIGN_SYSTEM_UI, UI_TEXT } from "@constants";
+import { CURRENCY_SYMBOL, DESIGN_SYSTEM_UI, FONT_NUMERIC, ICON_SYSTEM, UI_TEXT } from "@constants";
 
-import { Badge } from "@common";
+import { Badge, SourceMetaLine, Text } from "@ui";
 
 import type { IconComponent } from "@components/icons";
 import {
@@ -31,6 +31,7 @@ import {
 } from "@components/icons";
 
 import { useDateFormatter } from "@hooks/useDateFormatter";
+import { formatCardLabel } from "@utils/cardIdentity";
 import { cn } from "@utils/cn";
 import { getCategorySoftStyle } from "@utils/colorUtils";
 
@@ -198,6 +199,7 @@ export function getCategoryIcon(category: string): IconComponent {
 }
 
 export type TransactionListRowVariant = "list" | "recent";
+export type TransactionListRowSurface = "plain" | "card";
 
 export interface TransactionListRowProps {
   transaction: Transaction;
@@ -205,6 +207,8 @@ export interface TransactionListRowProps {
   onClick?: () => void;
   /** `list` = transactions feed (circular tile + category chip); `recent` = dashboard row (rounded tile + date + type/category chips). */
   variant?: TransactionListRowVariant;
+  /** `card` = bordered feed tile (calendar day list, mobile groups). */
+  surface?: TransactionListRowSurface;
   className?: string;
 }
 
@@ -213,6 +217,7 @@ function TransactionListRowInner({
   formatCurrency,
   onClick,
   variant = "list",
+  surface = "plain",
   className,
 }: TransactionListRowProps) {
   const { formatDate } = useDateFormatter();
@@ -221,6 +226,7 @@ function TransactionListRowInner({
   const iconTile = resolveTransactionIconTile(transaction);
   const dateLabel = formatDate(transaction.date, "monthDay");
   const isRecent = variant === "recent";
+  const isCard = surface === "card";
   const amountLabel = `${isIncome ? UI_TEXT.INCOME_SYMBOL : UI_TEXT.EXPENSE_SYMBOL}${CURRENCY_SYMBOL}${formatCurrency(transaction.amount)}`;
   const rowAria = DESIGN_SYSTEM_UI.TRANSACTION_ROW_ARIA.replace("{title}", title)
     .replace("{type}", isIncome ? UI_TEXT.INCOME : UI_TEXT.EXPENSE)
@@ -232,8 +238,14 @@ function TransactionListRowInner({
       onClick={onClick}
       aria-label={rowAria}
       className={cn(
-        "flex w-full min-h-11 items-center gap-3 text-left transition-colors",
-        isRecent ? "gap-3 px-2 py-3.5 hover:bg-surface-low/50 md:gap-4 md:px-3" : "gap-3 py-3 hover:bg-surface-low/60",
+        "flex w-full min-h-11 items-center gap-3 text-left",
+        ICON_SYSTEM.ROW_CLASS,
+        isCard &&
+          "rounded-xl border border-outline-variant/35 bg-card/95 px-3 py-2.5 shadow-sm hover:border-primary-main/25 sm:px-3.5 sm:py-3",
+        !isCard &&
+          (isRecent
+            ? "gap-3 px-2 py-3.5 hover:bg-surface-low/50 md:gap-4 md:px-3"
+            : "gap-3 py-3 hover:bg-surface-low/60"),
         className,
       )}
     >
@@ -251,8 +263,10 @@ function TransactionListRowInner({
         })}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-bold text-brand-deep">{title}</p>
-        <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1.5">
+        <Text variant="body" truncate className="!text-sm !font-semibold">
+          {title}
+        </Text>
+        <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5">
           {isRecent ? (
             <Badge
               tone={isIncome ? "success" : "danger"}
@@ -272,22 +286,40 @@ function TransactionListRowInner({
               {transaction.category}
             </span>
           ) : null}
-          {(transaction.paymentMode || transaction.mode || "").toLowerCase() === "card" &&
-          transaction.category?.trim().toLowerCase() !== "credit card" ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-primary-main">
-              <CreditCardIcon className="h-3 w-3" aria-hidden />
-              {UI_TEXT.CREDIT_CARD}
-            </span>
-          ) : null}
+          {(() => {
+            const cardLabel = formatCardLabel(
+              transaction.cardIssuer,
+              transaction.cardLast4,
+              transaction.cardKind,
+            );
+            if (cardLabel) {
+              return <SourceMetaLine key="card" parts={[cardLabel]} className="max-w-full" />;
+            }
+            if (
+              (transaction.paymentMode || transaction.mode || "").toLowerCase() === "card" &&
+              transaction.category?.trim().toLowerCase() !== "credit card"
+            ) {
+              return <SourceMetaLine key="card-mode" parts={[UI_TEXT.CREDIT_CARD]} className="max-w-full" />;
+            }
+            return null;
+          })()}
         </div>
       </div>
       <div className="shrink-0 text-right">
-        <p className={cn("text-sm font-bold tabular-nums", isIncome ? "text-income" : "text-expense")}>
+        <Text
+          variant="amount"
+          color={isIncome ? "income" : "expense"}
+          className={cn(isCard && "!text-base", isRecent && "!text-sm md:!text-base")}
+        >
           {isIncome ? UI_TEXT.INCOME_SYMBOL : UI_TEXT.EXPENSE_SYMBOL}
           {CURRENCY_SYMBOL}
           {formatCurrency(transaction.amount)}
-        </p>
-        {isRecent && dateLabel ? <p className="mt-0.5 text-[11px] text-on-surface-variant">{dateLabel}</p> : null}
+        </Text>
+        {isRecent && dateLabel ? (
+          <Text variant="caption" color="muted" className={cn(FONT_NUMERIC.CLASS, "mt-0.5")}>
+            {dateLabel}
+          </Text>
+        ) : null}
       </div>
     </button>
   );

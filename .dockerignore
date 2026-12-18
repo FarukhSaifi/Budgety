@@ -1,0 +1,48 @@
+# Dependencies & build output (rebuilt in the image)
+node_modules
+.next
+out
+build
+dist
+
+# Tests & tooling
+coverage
+test-results
+playwright-report
+blob-report
+playwright/.cache
+e2e
+
+# Git & IDE
+.git
+.github
+.gitignore
+.idea
+.vscode
+.cursor
+
+# Env & secrets (inject at runtime or via build-args)
+.env
+.env.*
+!.env.example
+
+# Firebase / Vercel local
+.firebase
+.vercel
+
+# OS & logs
+.DS_Store
+*.pem
+*.log
+npm-debug.log*
+firebase-debug.log*
+
+# Docs (not needed to build)
+docs
+*.md
+!README.md
+
+# Docker (avoid recursive context noise)
+Dockerfile*
+docker-compose*.yml
+.dockerignore

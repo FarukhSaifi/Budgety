@@ -30,8 +30,23 @@ import {
 
 import { APP_ROUTES } from "@constants/routes";
 
-import { Badge, Button, EmptyState, PeriodShiftPill, ProgressBar } from "@common";
+import { PeriodShiftPill } from "@common";
 
+import {
+  Button,
+  Chip,
+  DsGrid,
+  DsGridItem,
+  DesktopOnly,
+  EmptyState,
+  MobileOnly,
+  ProgressBar,
+  Stack,
+  SurfaceCard,
+  Text,
+} from "@ui";
+
+import { DashboardWidget } from "@components/features/dashboard/DashboardWidget";
 import {
   ArrowForwardIcon,
   CheckCircleIcon,
@@ -43,6 +58,12 @@ import {
   TrendingUpIcon,
   WarningIcon,
 } from "@components/icons";
+import {
+  AnalyticsChartWidget,
+  AnalyticsMetricCard,
+} from "@components/screens/analytics/analyticsLayoutPrimitives";
+
+
 
 import { useAppNavigation } from "@hooks/useAppNavigation";
 import { useBudgetCalculations } from "@hooks/useBudgetCalculations";
@@ -56,6 +77,7 @@ import { exportChartData } from "@utils/exportUtils";
 import { buildRollingMonthTrend, shiftMonthYear } from "@utils/periodFilter";
 import { percentChange } from "@utils/transactionFilters";
 
+import { chartAxisTickStyle } from "@/lib/chartTypography";
 import { CHART_THEME_COLORS } from "@/lib/theme";
 import type { ViewPeriod } from "@/types";
 
@@ -338,102 +360,115 @@ export function ReportsInsightsPanel() {
     );
   };
 
+  const periodToolbar = (
+    <Stack direction="row" spacing={1} flexWrap="wrap" alignItems="center">
+      <PeriodShiftPill
+        label={periodLabel}
+        onPrev={() => shiftMonth(-1)}
+        onNext={() => shiftMonth(1)}
+        prevLabel={UI_TEXT.PREVIOUS_MONTH}
+        nextLabel={UI_TEXT.NEXT_MONTH}
+      />
+      <Button size="sm" leftIcon={<DownloadIcon className="h-4 w-4" />} onClick={handleExport}>
+        {UI_TEXT.EXPORT_CSV}
+      </Button>
+    </Stack>
+  );
+
   return (
-    <div className="space-y-4 md:space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h2 className="text-lg font-semibold tracking-tight text-brand-deep md:text-xl">{UI_TEXT.REPORTS}</h2>
-          <p className="mt-0.5 text-sm text-on-surface-variant">{UI_TEXT.REPORTS_SUBTITLE}</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <PeriodShiftPill
-            label={periodLabel}
-            onPrev={() => shiftMonth(-1)}
-            onNext={() => shiftMonth(1)}
-            prevLabel={UI_TEXT.PREVIOUS_MONTH}
-            nextLabel={UI_TEXT.NEXT_MONTH}
-          />
-          <Button size="sm" leftIcon={<DownloadIcon className="h-4 w-4" />} onClick={handleExport}>
-            {UI_TEXT.EXPORT_CSV}
-          </Button>
-        </div>
-      </div>
+    <Stack spacing={{ xs: 2, md: 2.5 }} fullWidth>
+      <Text variant="caption">{UI_TEXT.REPORTS_SUBTITLE}</Text>
+      <Stack direction="row" justifyContent="flex-end" fullWidth>
+        {periodToolbar}
+      </Stack>
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-        <article className="rounded-2xl border border-outline-variant/60 bg-card/80 p-4 shadow-card md:p-5">
-          <p className="text-[10px] font-bold uppercase tracking-wide text-on-surface-variant">{UI_TEXT.TOTAL_SPENT}</p>
-          <p className="mt-1 text-xl font-bold text-brand-deep md:text-2xl">
-            {CURRENCY_SYMBOL}
-            {formatCurrency(current.totalExpense)}
-          </p>
-          {formatDelta(spendDelta) && (
-            <Badge tone={spendDelta != null && spendDelta > 0 ? "danger" : "success"} className="mt-2 rounded-md">
-              {formatDelta(spendDelta)}
-            </Badge>
-          )}
-        </article>
-        <article className="rounded-2xl border border-outline-variant/60 bg-card/80 p-4 shadow-card md:p-5">
-          <p className="text-[10px] font-bold uppercase tracking-wide text-on-surface-variant">{UI_TEXT.REMAINING}</p>
-          <p className="mt-1 text-xl font-bold text-brand-deep md:text-2xl">
-            {CURRENCY_SYMBOL}
-            {formatCurrency(budgetLimit > 0 ? remaining : netSavings)}
-          </p>
-          <Badge
-            tone={
-              budgetHealthStatus === UI_TEXT.AT_RISK
-                ? "danger"
-                : budgetHealthStatus === UI_TEXT.WATCH
-                  ? "warning"
-                  : "success"
+      <DsGrid>
+        <DsGridItem size={{ xs: 6, md: 4 }}>
+          <AnalyticsMetricCard
+            dense
+            label={UI_TEXT.TOTAL_SPENT}
+            value={`${CURRENCY_SYMBOL}${formatCurrency(current.totalExpense)}`}
+            topRight={
+              formatDelta(spendDelta) ? (
+                <Chip as="span" tone={spendDelta != null && spendDelta > 0 ? "expense" : "success"} size="sm">
+                  {formatDelta(spendDelta)}
+                </Chip>
+              ) : null
             }
-            className="mt-2 rounded-md"
-          >
-            {budgetHealthStatus}
-          </Badge>
-        </article>
-        <article className="col-span-2 rounded-2xl border border-outline-variant/60 bg-card/80 p-4 shadow-card md:col-span-1 md:p-5">
-          <div className="mb-2 flex items-start justify-between">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-soft text-primary-main">
-              <HealthAndSafetyIcon className="h-5 w-5" />
-            </span>
-            <Badge
-              tone={
-                budgetHealthStatus === UI_TEXT.AT_RISK
-                  ? "danger"
-                  : budgetHealthStatus === UI_TEXT.WATCH
-                    ? "warning"
-                    : "info"
-              }
-              className="rounded-md"
-            >
-              {budgetHealthStatus}
-            </Badge>
-          </div>
-          <p className="text-sm font-medium text-on-surface-variant">{UI_TEXT.BUDGET_ADHERENCE}</p>
-          <p className="mt-1 text-2xl font-bold tracking-tight text-brand-deep">
-            {UI_TEXT.ADHERENCE_SCORE.replace("{score}", String(adherenceScore))}
-          </p>
-          <ProgressBar
-            value={adherenceScore}
-            className="mt-3 h-1.5"
-            colorClassName="bg-primary-main"
-            trackClassName="bg-surface-high"
           />
-        </article>
-      </div>
+        </DsGridItem>
+        <DsGridItem size={{ xs: 6, md: 4 }}>
+          <AnalyticsMetricCard
+            dense
+            label={UI_TEXT.REMAINING}
+            value={`${CURRENCY_SYMBOL}${formatCurrency(budgetLimit > 0 ? remaining : netSavings)}`}
+            topRight={
+              <Chip
+                as="span"
+                tone={
+                  budgetHealthStatus === UI_TEXT.AT_RISK
+                    ? "expense"
+                    : budgetHealthStatus === UI_TEXT.WATCH
+                      ? "warning"
+                      : "success"
+                }
+                size="sm"
+              >
+                {budgetHealthStatus}
+              </Chip>
+            }
+          />
+        </DsGridItem>
+        <DsGridItem size={{ xs: 12, md: 4 }}>
+          <AnalyticsMetricCard
+            label={UI_TEXT.BUDGET_ADHERENCE}
+            value={UI_TEXT.ADHERENCE_SCORE.replace("{score}", String(adherenceScore))}
+            icon={
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-soft text-primary-main">
+                <HealthAndSafetyIcon className="h-5 w-5" />
+              </span>
+            }
+            topRight={
+              <Chip
+                as="span"
+                tone={
+                  budgetHealthStatus === UI_TEXT.AT_RISK
+                    ? "expense"
+                    : budgetHealthStatus === UI_TEXT.WATCH
+                      ? "warning"
+                      : "info"
+                }
+                size="sm"
+              >
+                {budgetHealthStatus}
+              </Chip>
+            }
+            footer={
+              <ProgressBar
+                value={adherenceScore}
+                className="mt-1 h-1.5"
+                colorClassName="bg-primary-main"
+                trackClassName="bg-surface-high"
+              />
+            }
+          />
+        </DsGridItem>
+      </DsGrid>
 
-      <section className="rounded-2xl border border-outline-variant/60 bg-card/80 p-4 shadow-card md:hidden md:p-5">
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <h3 className="text-base font-semibold text-brand-deep">{UI_TEXT.SPENDING_TRENDS}</h3>
-          <PeriodShiftPill
-            size="sm"
-            label={periodLabel}
-            onPrev={() => shiftMonth(-1)}
-            onNext={() => shiftMonth(1)}
-            prevLabel={UI_TEXT.PREVIOUS_MONTH}
-            nextLabel={UI_TEXT.NEXT_MONTH}
-          />
-        </div>
+      <MobileOnly>
+        <AnalyticsChartWidget
+          title={UI_TEXT.SPENDING_TRENDS}
+          action={
+            <PeriodShiftPill
+              size="sm"
+              label={periodLabel}
+              onPrev={() => shiftMonth(-1)}
+              onNext={() => shiftMonth(1)}
+              prevLabel={UI_TEXT.PREVIOUS_MONTH}
+              nextLabel={UI_TEXT.NEXT_MONTH}
+            />
+          }
+        >
         <div className="h-44 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={spendingTrendDaily} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
@@ -445,7 +480,7 @@ export function ReportsInsightsPanel() {
               </defs>
               <XAxis
                 dataKey="label"
-                tick={{ fontSize: 11, fill: CHART_THEME_COLORS.TICK }}
+                tick={chartAxisTickStyle("sm")}
                 axisLine={false}
                 tickLine={false}
               />
@@ -464,9 +499,11 @@ export function ReportsInsightsPanel() {
             </AreaChart>
           </ResponsiveContainer>
         </div>
-      </section>
+        </AnalyticsChartWidget>
+      </MobileOnly>
 
-      <section className="overflow-hidden rounded-2xl bg-gradient-to-br from-primary-main to-primary-container p-4 text-white shadow-card md:hidden">
+      <MobileOnly>
+      <SurfaceCard className="!overflow-hidden !border-0 !bg-gradient-to-br !from-primary-main !to-primary-container !text-white">
         <div className="mb-2 flex items-center gap-2">
           <span className="flex h-9 w-9 items-center justify-center rounded-full bg-card/15">
             <InsightsIcon className="h-5 w-5" />
@@ -495,26 +532,25 @@ export function ReportsInsightsPanel() {
             {UI_TEXT.APPLY_SUGGESTION}
           </Button>
         )}
-      </section>
+      </SurfaceCard>
+      </MobileOnly>
 
-      <div className="hidden gap-4 md:grid md:grid-cols-1 xl:grid-cols-3">
-        <section className="rounded-2xl border border-outline-variant/60 bg-card/80 p-4 shadow-card backdrop-blur-sm md:p-5 xl:col-span-2">
-          <div className="mb-4">
-            <h3 className="text-base font-semibold text-brand-deep md:text-lg">{UI_TEXT.INCOME_VS_EXPENSES}</h3>
-            <p className="text-sm text-on-surface-variant">{UI_TEXT.MONTHLY_TREND}</p>
-          </div>
+      <DesktopOnly>
+        <DsGrid>
+          <DsGridItem size={{ xs: 12, xl: 8 }}>
+            <AnalyticsChartWidget title={UI_TEXT.INCOME_VS_EXPENSES} subtitle={UI_TEXT.MONTHLY_TREND}>
           <div className="h-64 w-full md:h-72">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={incomeExpenseTrend} margin={{ ...CHART_CONFIG.MARGIN, left: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke={CHART_THEME_COLORS.GRID} vertical={false} />
                 <XAxis
                   dataKey="label"
-                  tick={{ fontSize: 12, fill: CHART_THEME_COLORS.TICK }}
+                  tick={chartAxisTickStyle("md")}
                   axisLine={false}
                   tickLine={false}
                 />
                 <YAxis
-                  tick={{ fontSize: 11, fill: CHART_THEME_COLORS.TICK }}
+                  tick={chartAxisTickStyle("sm")}
                   width={48}
                   axisLine={false}
                   tickLine={false}
@@ -545,17 +581,18 @@ export function ReportsInsightsPanel() {
               </LineChart>
             </ResponsiveContainer>
           </div>
-        </section>
+            </AnalyticsChartWidget>
+          </DsGridItem>
 
-        <section className="flex flex-col rounded-2xl border border-outline-variant/60 bg-card/80 p-4 shadow-card backdrop-blur-sm md:p-5">
-          <div className="mb-4 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <h3 className="text-base font-semibold text-brand-deep md:text-lg">{UI_TEXT.SMART_INSIGHTS}</h3>
-              <Badge tone="info" className="rounded-md text-[10px]">
-                {UI_TEXT.SMART_INSIGHTS_BETA}
-              </Badge>
-            </div>
-          </div>
+          <DsGridItem size={{ xs: 12, xl: 4 }}>
+            <DashboardWidget
+              title={UI_TEXT.SMART_INSIGHTS}
+              action={
+                <Chip as="span" tone="info" size="sm">
+                  {UI_TEXT.SMART_INSIGHTS_BETA}
+                </Chip>
+              }
+            >
           <ul className="flex-1 space-y-3">
             {smartInsights.map((insight) => (
               <li key={insight.id} className="rounded-xl border border-outline-variant/40 bg-surface-low/60 p-3">
@@ -602,24 +639,25 @@ export function ReportsInsightsPanel() {
           >
             {UI_TEXT.REFRESH_INSIGHTS}
           </Button>
-        </section>
-      </div>
+            </DashboardWidget>
+          </DsGridItem>
+        </DsGrid>
+      </DesktopOnly>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <section className="rounded-2xl border border-outline-variant/60 bg-card/80 p-4 shadow-card backdrop-blur-sm md:p-5 lg:col-span-2">
-          <div className="mb-4 flex items-center justify-between gap-2">
-            <h3 className="text-base font-semibold text-brand-deep md:text-lg">
-              <span className="md:hidden">{UI_TEXT.CATEGORY_SPEND}</span>
-              <span className="hidden md:inline">{UI_TEXT.CATEGORY_LIMITS}</span>
-            </h3>
-            <button
-              type="button"
-              className="text-sm font-semibold text-primary-main hover:underline"
-              onClick={() => navigateToTab("budgets")}
-            >
-              {UI_TEXT.VIEW_ALL}
-            </button>
-          </div>
+      <DsGrid>
+        <DsGridItem size={{ xs: 12, lg: 8 }}>
+          <DashboardWidget
+            title={UI_TEXT.CATEGORY_LIMITS}
+            action={
+              <button
+                type="button"
+                className="text-sm font-semibold text-primary-main hover:underline"
+                onClick={() => navigateToTab("budgets")}
+              >
+                {UI_TEXT.VIEW_ALL}
+              </button>
+            }
+          >
 
           {categorySpendFallback.length === 0 ? (
             <EmptyState
@@ -687,11 +725,11 @@ export function ReportsInsightsPanel() {
               ))}
             </ul>
           )}
-        </section>
+          </DashboardWidget>
+        </DsGridItem>
 
-        <section className="flex flex-col rounded-2xl border border-outline-variant/60 bg-card/80 p-4 shadow-card backdrop-blur-sm md:p-5">
-          <h3 className="text-base font-semibold text-brand-deep md:text-lg">{UI_TEXT.EXPENSE_FORECAST}</h3>
-          <p className="mb-3 text-sm text-on-surface-variant">{UI_TEXT.NEXT_3_MONTHS_PROJECTED}</p>
+        <DsGridItem size={{ xs: 12, lg: 4 }}>
+          <AnalyticsChartWidget title={UI_TEXT.EXPENSE_FORECAST} subtitle={UI_TEXT.NEXT_3_MONTHS_PROJECTED}>
           <div className="min-h-[160px] flex-1">
             <ResponsiveContainer width="100%" height={160}>
               <AreaChart data={expenseForecast.series} margin={{ top: 12, right: 8, left: 0, bottom: 0 }}>
@@ -704,7 +742,7 @@ export function ReportsInsightsPanel() {
                 <CartesianGrid strokeDasharray="3 3" stroke={CHART_THEME_COLORS.GRID_SOFT} vertical={false} />
                 <XAxis
                   dataKey="label"
-                  tick={{ fontSize: 11, fill: CHART_THEME_COLORS.TICK }}
+                  tick={chartAxisTickStyle("sm")}
                   axisLine={false}
                   tickLine={false}
                 />
@@ -760,8 +798,9 @@ export function ReportsInsightsPanel() {
               )}
             </p>
           </div>
-        </section>
-      </div>
-    </div>
+          </AnalyticsChartWidget>
+        </DsGridItem>
+      </DsGrid>
+    </Stack>
   );
 }

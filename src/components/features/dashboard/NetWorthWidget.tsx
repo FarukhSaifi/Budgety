@@ -1,10 +1,10 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 
 import { v4 as uuidv4 } from "uuid";
 
-import { CURRENCY_SYMBOL, NUMBER_FORMAT, UI_TEXT } from "@constants";
+import { CURRENCY_SYMBOL, DS_SPACING, NUMBER_FORMAT, UI_TEXT } from "@constants";
 
 import {
   ConfirmDialog,
@@ -17,12 +17,15 @@ import {
   Select,
 } from "@common";
 
+import { Button, Stack, SurfaceCard, Text } from "@ui";
+
 import { AccountBalanceIcon, AddIcon, CreditCardIcon, DeleteIcon, EditIcon } from "@components/icons";
 
 import { useCurrencyFormatter } from "@hooks/useCurrencyFormatter";
 import { useResetOnOpen } from "@hooks/useResetOnOpen";
 import { useAppDispatch, useAppSelector } from "@store/hooks";
 import { addNetWorthItem, deleteNetWorthItem, updateNetWorthItem } from "@store/slices/netWorthSlice";
+import { cn } from "@utils/cn";
 import { showError, showSuccess } from "@utils/toast";
 
 import type { NetWorthItem, NetWorthKind } from "@/types";
@@ -253,45 +256,90 @@ interface NetWorthWidgetProps {
   assets: number;
   debt: number;
   onManage?: () => void;
+  className?: string;
 }
 
-export function NetWorthWidget({ assets, debt, onManage }: NetWorthWidgetProps) {
+function BreakdownTile({
+  icon,
+  label,
+  value,
+  tone,
+}: {
+  icon: ReactNode;
+  label: string;
+  value: string;
+  tone: "income" | "expense";
+}) {
+  const soft = tone === "income" ? "bg-income-soft/60" : "bg-expense-soft/60";
+  const iconTone = tone === "income" ? "text-income" : "text-expense";
+
+  return (
+    <Stack
+      direction="row"
+      spacing={DS_SPACING.INLINE}
+      alignItems="center"
+      className={cn("min-w-0 flex-1 rounded-md px-3 py-2", soft)}
+    >
+      <span className={cn("shrink-0", iconTone)} aria-hidden>
+        {icon}
+      </span>
+      <Stack spacing={DS_SPACING.TIGHT} className="min-w-0">
+        <Text variant="caption" color="muted">
+          {label}
+        </Text>
+        <Text variant="amount" className="truncate">
+          {value}
+        </Text>
+      </Stack>
+    </Stack>
+  );
+}
+
+export function NetWorthWidget({ assets, debt, onManage, className }: NetWorthWidgetProps) {
   const { formatCurrency } = useCurrencyFormatter();
   const netWorth = assets - debt;
 
   return (
-    <section className="rounded-lg border border-outline-variant/60 bg-card p-card-pad shadow-card">
-      <div className="flex items-start justify-between gap-2">
-        <h3 className="text-label text-on-surface-variant">{UI_TEXT.NET_WORTH}</h3>
-        {onManage && (
-          <button
-            type="button"
-            onClick={onManage}
-            className="text-xs font-semibold text-primary-main transition-colors duration-fast ease-standard hover:underline"
-          >
-            {UI_TEXT.NET_WORTH_MANAGE}
-          </button>
-        )}
-      </div>
-      <p className={`mt-1.5 text-2xl font-bold tracking-tight tabular-nums ${netWorth >= 0 ? "text-income" : "text-expense"}`}>
-        {netWorth < 0 ? UI_TEXT.EXPENSE_SYMBOL : ""}₹{formatCurrency(Math.abs(netWorth))}
-      </p>
-      <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
-        <div className="flex items-center gap-2 rounded-md bg-income-soft/60 px-3 py-2">
-          <AccountBalanceIcon className="h-4 w-4 shrink-0 text-income" aria-hidden />
-          <div className="min-w-0">
-            <p className="text-on-surface-variant">{UI_TEXT.NET_WORTH_ASSETS}</p>
-            <p className="truncate font-semibold tabular-nums text-brand-deep">₹{formatCurrency(assets)}</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2 rounded-md bg-expense-soft/60 px-3 py-2">
-          <CreditCardIcon className="h-4 w-4 shrink-0 text-expense" aria-hidden />
-          <div className="min-w-0">
-            <p className="text-on-surface-variant">{UI_TEXT.NET_WORTH_DEBT}</p>
-            <p className="truncate font-semibold tabular-nums text-brand-deep">₹{formatCurrency(debt)}</p>
-          </div>
-        </div>
-      </div>
-    </section>
+    <SurfaceCard interactive={false} dense className={cn("h-full", className)}>
+      <Stack spacing={DS_SPACING.INLINE} fullWidth className="h-full">
+        <Stack
+          direction="row"
+          alignItems="center"
+          justifyContent="space-between"
+          spacing={DS_SPACING.INLINE}
+          fullWidth
+        >
+          <Text variant="caption" color="muted" className="!font-medium normal-case !tracking-normal">
+            {UI_TEXT.NET_WORTH}
+          </Text>
+          {onManage ? (
+            <Button type="button" variant="ghost" size="sm" onClick={onManage} className="!h-8 shrink-0 !px-2 !text-xs">
+              {UI_TEXT.NET_WORTH_MANAGE}
+            </Button>
+          ) : null}
+        </Stack>
+
+        <Text variant="numeric" color={netWorth >= 0 ? "income" : "expense"}>
+          {netWorth < 0 ? UI_TEXT.EXPENSE_SYMBOL : ""}
+          {CURRENCY_SYMBOL}
+          {formatCurrency(Math.abs(netWorth))}
+        </Text>
+
+        <Stack direction="row" spacing={DS_SPACING.INLINE} fullWidth className="mt-auto">
+          <BreakdownTile
+            tone="income"
+            icon={<AccountBalanceIcon className="h-4 w-4" />}
+            label={UI_TEXT.NET_WORTH_ASSETS}
+            value={`${CURRENCY_SYMBOL}${formatCurrency(assets)}`}
+          />
+          <BreakdownTile
+            tone="expense"
+            icon={<CreditCardIcon className="h-4 w-4" />}
+            label={UI_TEXT.NET_WORTH_DEBT}
+            value={`${CURRENCY_SYMBOL}${formatCurrency(debt)}`}
+          />
+        </Stack>
+      </Stack>
+    </SurfaceCard>
   );
 }

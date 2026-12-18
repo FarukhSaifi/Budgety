@@ -4,6 +4,8 @@ import { createElement } from "react";
 
 import { CURRENCY_SYMBOL, UI_TEXT } from "@constants";
 
+import { Text } from "@ui";
+
 import {
   ElectricBoltIcon,
   MovieIcon,
@@ -12,6 +14,7 @@ import {
   WifiIcon,
 } from "@components/icons";
 import type { IconComponent } from "@components/icons";
+
 
 import { cn } from "@utils/cn";
 
@@ -87,18 +90,20 @@ export function BillPreviewRow({
         {createElement(billIcon.Icon, { className: "h-5 w-5" })}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold text-brand-deep">{title}</p>
-        <p className="truncate text-xs text-on-surface-variant">
+        <Text variant="caption" color="muted" truncate>
+          {title}
+        </Text>
+        <Text variant="caption" color="muted" truncate className="!text-[11px]">
           {UI_TEXT.DUE} {formatDue(bill.dueDate)}
           {daysLeft != null && daysLeft >= 0
             ? ` · ${daysLeft} ${UI_TEXT.DAYS_LEFT}`
             : ""}
-        </p>
+        </Text>
       </div>
-      <p className="shrink-0 text-sm font-bold text-brand-deep">
+      <Text variant="body" component="p" className="shrink-0 !text-sm !font-bold tabular-nums">
         {CURRENCY_SYMBOL}
         {formatCurrency(bill.amount)}
-      </p>
+      </Text>
     </button>
   );
 }
