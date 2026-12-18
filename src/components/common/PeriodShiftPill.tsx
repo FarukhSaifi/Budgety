@@ -49,13 +49,13 @@ export function PeriodShiftPill({
             "inline-flex shrink-0 items-center justify-center rounded-full text-on-surface-variant transition-colors",
             "hover:bg-primary-soft hover:text-primary-main",
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) focus-visible:ring-offset-1",
-            compact ? "h-6 w-6" : "h-8 w-8",
+            compact ? "h-8 w-8" : "h-11 w-11",
           )}
         >
-          <ChevronLeftIcon className={compact ? "h-3.5 w-3.5" : "h-5 w-5"} />
+          <ChevronLeftIcon className={compact ? "h-4 w-4" : "h-5 w-5"} />
         </button>
       ) : (
-        <span className={cn("shrink-0", compact ? "w-6" : "w-8")} aria-hidden />
+        <span className={cn("shrink-0", compact ? "w-8" : "w-11")} aria-hidden />
       )}
 
       <p
@@ -76,13 +76,13 @@ export function PeriodShiftPill({
             "inline-flex shrink-0 items-center justify-center rounded-full text-on-surface-variant transition-colors",
             "hover:bg-primary-soft hover:text-primary-main",
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) focus-visible:ring-offset-1",
-            compact ? "h-6 w-6" : "h-8 w-8",
+            compact ? "h-8 w-8" : "h-11 w-11",
           )}
         >
-          <ChevronRightIcon className={compact ? "h-3.5 w-3.5" : "h-5 w-5"} />
+          <ChevronRightIcon className={compact ? "h-4 w-4" : "h-5 w-5"} />
         </button>
       ) : (
-        <span className={cn("shrink-0", compact ? "w-6" : "w-8")} aria-hidden />
+        <span className={cn("shrink-0", compact ? "w-8" : "w-11")} aria-hidden />
       )}
     </div>
   );

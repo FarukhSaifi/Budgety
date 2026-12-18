@@ -343,7 +343,7 @@ export function ReportsInsightsPanel() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h2 className="text-lg font-semibold tracking-tight text-brand-deep md:text-xl">{UI_TEXT.REPORTS}</h2>
-          <p className="mt-0.5 text-sm text-gray-500">{UI_TEXT.REPORTS_SUBTITLE}</p>
+          <p className="mt-0.5 text-sm text-on-surface-variant">{UI_TEXT.REPORTS_SUBTITLE}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <PeriodShiftPill
@@ -361,7 +361,7 @@ export function ReportsInsightsPanel() {
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
         <article className="rounded-2xl border border-outline-variant/60 bg-card/80 p-4 shadow-card md:p-5">
-          <p className="text-[10px] font-bold uppercase tracking-wide text-gray-400">{UI_TEXT.TOTAL_SPENT}</p>
+          <p className="text-[10px] font-bold uppercase tracking-wide text-on-surface-variant">{UI_TEXT.TOTAL_SPENT}</p>
           <p className="mt-1 text-xl font-bold text-brand-deep md:text-2xl">
             {CURRENCY_SYMBOL}
             {formatCurrency(current.totalExpense)}
@@ -373,7 +373,7 @@ export function ReportsInsightsPanel() {
           )}
         </article>
         <article className="rounded-2xl border border-outline-variant/60 bg-card/80 p-4 shadow-card md:p-5">
-          <p className="text-[10px] font-bold uppercase tracking-wide text-gray-400">{UI_TEXT.REMAINING}</p>
+          <p className="text-[10px] font-bold uppercase tracking-wide text-on-surface-variant">{UI_TEXT.REMAINING}</p>
           <p className="mt-1 text-xl font-bold text-brand-deep md:text-2xl">
             {CURRENCY_SYMBOL}
             {formatCurrency(budgetLimit > 0 ? remaining : netSavings)}
@@ -409,7 +409,7 @@ export function ReportsInsightsPanel() {
               {budgetHealthStatus}
             </Badge>
           </div>
-          <p className="text-sm font-medium text-gray-500">{UI_TEXT.BUDGET_ADHERENCE}</p>
+          <p className="text-sm font-medium text-on-surface-variant">{UI_TEXT.BUDGET_ADHERENCE}</p>
           <p className="mt-1 text-2xl font-bold tracking-tight text-brand-deep">
             {UI_TEXT.ADHERENCE_SCORE.replace("{score}", String(adherenceScore))}
           </p>
@@ -468,10 +468,10 @@ export function ReportsInsightsPanel() {
 
       <section className="overflow-hidden rounded-2xl bg-gradient-to-br from-primary-main to-primary-container p-4 text-white shadow-card md:hidden">
         <div className="mb-2 flex items-center gap-2">
-          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15">
+          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-card/15">
             <InsightsIcon className="h-5 w-5" />
           </span>
-          <span className="rounded-md bg-white/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide">
+          <span className="rounded-md bg-card/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide">
             {UI_TEXT.SMART_INSIGHTS_BETA}
           </span>
         </div>
@@ -479,7 +479,7 @@ export function ReportsInsightsPanel() {
         {mobileInsight?.href ? (
           <Link
             href={mobileInsight.href}
-            className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-primary-main"
+            className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-card px-4 py-2.5 text-sm font-semibold text-primary-main"
           >
             {UI_TEXT.APPLY_SUGGESTION}
             <ArrowForwardIcon className="h-4 w-4" />
@@ -488,7 +488,7 @@ export function ReportsInsightsPanel() {
           <Button
             size="sm"
             variant="secondary"
-            className="mt-4 bg-white text-primary-main hover:bg-white/90"
+            className="mt-4 bg-card text-primary-main hover:bg-card/90"
             onClick={() => navigateToTab("transactions")}
             rightIcon={<ArrowForwardIcon className="h-4 w-4" />}
           >
@@ -501,7 +501,7 @@ export function ReportsInsightsPanel() {
         <section className="rounded-2xl border border-outline-variant/60 bg-card/80 p-4 shadow-card backdrop-blur-sm md:p-5 xl:col-span-2">
           <div className="mb-4">
             <h3 className="text-base font-semibold text-brand-deep md:text-lg">{UI_TEXT.INCOME_VS_EXPENSES}</h3>
-            <p className="text-sm text-gray-500">{UI_TEXT.MONTHLY_TREND}</p>
+            <p className="text-sm text-on-surface-variant">{UI_TEXT.MONTHLY_TREND}</p>
           </div>
           <div className="h-64 w-full md:h-72">
             <ResponsiveContainer width="100%" height="100%">
@@ -579,7 +579,7 @@ export function ReportsInsightsPanel() {
                   </span>
                   <div className="min-w-0 flex-1">
                     <h4 className="text-sm font-bold text-brand-deep">{insight.title}</h4>
-                    <p className="mt-0.5 text-xs leading-relaxed text-gray-500">{insight.message}</p>
+                    <p className="mt-0.5 text-xs leading-relaxed text-on-surface-variant">{insight.message}</p>
                     {insight.href && insight.actionLabel && (
                       <Link
                         href={insight.href}
@@ -646,7 +646,7 @@ export function ReportsInsightsPanel() {
                       <div className="min-w-0">
                         <p className="truncate text-sm font-semibold text-brand-deep">{item.category}</p>
                         {item.limit > 0 && (
-                          <p className="text-xs text-gray-500">
+                          <p className="text-xs text-on-surface-variant">
                             {CURRENCY_SYMBOL}
                             {formatCurrency(item.spent)} / {CURRENCY_SYMBOL}
                             {formatCurrency(item.limit)}
@@ -691,7 +691,7 @@ export function ReportsInsightsPanel() {
 
         <section className="flex flex-col rounded-2xl border border-outline-variant/60 bg-card/80 p-4 shadow-card backdrop-blur-sm md:p-5">
           <h3 className="text-base font-semibold text-brand-deep md:text-lg">{UI_TEXT.EXPENSE_FORECAST}</h3>
-          <p className="mb-3 text-sm text-gray-500">{UI_TEXT.NEXT_3_MONTHS_PROJECTED}</p>
+          <p className="mb-3 text-sm text-on-surface-variant">{UI_TEXT.NEXT_3_MONTHS_PROJECTED}</p>
           <div className="min-h-[160px] flex-1">
             <ResponsiveContainer width="100%" height={160}>
               <AreaChart data={expenseForecast.series} margin={{ top: 12, right: 8, left: 0, bottom: 0 }}>
@@ -738,7 +738,7 @@ export function ReportsInsightsPanel() {
               </AreaChart>
             </ResponsiveContainer>
           </div>
-          <div className="mt-2 space-y-1 border-t border-outline-variant/40 pt-3 text-xs text-gray-500">
+          <div className="mt-2 space-y-1 border-t border-outline-variant/40 pt-3 text-xs text-on-surface-variant">
             <p>
               {UI_TEXT.AVERAGE_MONTHLY_EXPENSE}:{" "}
               <span className="font-semibold text-brand-deep">

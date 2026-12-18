@@ -6,7 +6,7 @@ import { v4 as uuidv4 } from "uuid";
 
 import { NUMBER_FORMAT, UI_TEXT, VIEW_PERIODS } from "@constants";
 
-import { Button, CategoryPicker, Field, Input, Modal, Select } from "@common";
+import { CategoryPicker, DialogConfirmPair, Field, Input, Modal, Select } from "@common";
 
 import { CheckIcon } from "@components/icons";
 
@@ -92,19 +92,16 @@ export function BudgetModal({ open, onClose, budget }: BudgetModalProps) {
       onClose={onClose}
       title={budget ? `${UI_TEXT.EDIT} ${UI_TEXT.BUDGET}` : UI_TEXT.ADD_NEW_BUDGET_TITLE}
       footer={
-        <>
-          <Button variant="ghost" onClick={onClose} disabled={submitting}>
-            {UI_TEXT.CANCEL}
-          </Button>
-          <Button
-            type="submit"
-            form="budget-form"
-            loading={submitting}
-            leftIcon={<CheckIcon className="h-4 w-4" />}
-          >
-            {UI_TEXT.SAVE}
-          </Button>
-        </>
+        <DialogConfirmPair
+          onCancel={onClose}
+          onConfirm={() => undefined}
+          cancelDisabled={submitting}
+          confirmLabel={UI_TEXT.SAVE}
+          confirmType="submit"
+          confirmForm="budget-form"
+          confirmLoading={submitting}
+          confirmLeftIcon={<CheckIcon className="h-4 w-4" />}
+        />
       }
     >
       <form id="budget-form" onSubmit={handleSubmit} className="space-y-4">

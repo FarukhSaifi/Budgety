@@ -1,35 +1,34 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip, type TooltipContentProps } from "recharts";
 
-import { CHART_CONFIG, DISPLAY_LIMITS, STITCH_CHART_COLORS, UI_TEXT } from "@constants";
+import { CHART_CONFIG, CURRENCY_SYMBOL, UI_TEXT } from "@constants";
 
 import { DashboardWidget } from "@components/features/dashboard/DashboardWidget";
 
 import { useCurrencyFormatter } from "@hooks/useCurrencyFormatter";
+import { useNavigateToCategoryTransactions } from "@hooks/useNavigateToCategoryTransactions";
 import { useAppSelector } from "@store/hooks";
 import { selectSpendingByCategory } from "@store/selectors/periodSelectors";
+import { cn } from "@utils/cn";
+import { buildGroupedCategoryChartSlices, type CategoryChartSlice } from "@utils/colorUtils";
 import { exportChartData } from "@utils/exportUtils";
 
 import { CHART_THEME_COLORS } from "@/lib/theme";
 
-type ChartDatum = {
-  name: string;
-  value: number;
-  color: string;
-};
-
 function CustomTooltip({ active, payload }: Partial<TooltipContentProps<number, string>>) {
-  const { formatCurrencyForChart } = useCurrencyFormatter();
+  const { formatCurrencyForChart, numericClassName } = useCurrencyFormatter();
 
   if (active && payload && payload.length) {
     const item = payload[0];
     return (
       <div className="rounded-xl border border-outline-variant/60 bg-card px-3 py-2 shadow-elevated">
         <div className="mb-0.5 text-sm font-semibold text-brand-deep">{item.name}</div>
-        <div className="text-sm font-medium text-primary-main">{formatCurrencyForChart(Number(item.value))}</div>
+        <div className={`text-sm font-medium text-primary-main ${numericClassName}`}>
+          {formatCurrencyForChart(Number(item.value))}
+        </div>
       </div>
     );
   }
@@ -42,36 +41,30 @@ interface CategoryBreakdownChartProps {
 
 export default function CategoryBreakdownChart({ className = "" }: CategoryBreakdownChartProps) {
   const spendingByCategory = useAppSelector(selectSpendingByCategory);
-  const { formatCurrencyForChart } = useCurrencyFormatter();
-  const [refreshKey, setRefreshKey] = useState(0);
+  const navigateToCategory = useNavigateToCategoryTransactions();
+  const { formatCurrencyForChart, formatCurrency } = useCurrencyFormatter();
 
-  const chartData = useMemo((): ChartDatum[] => {
-    void refreshKey;
-    return Object.entries(spendingByCategory)
-      .map(([name, value], index) => ({
-        name,
-        value,
-        color: STITCH_CHART_COLORS[index % STITCH_CHART_COLORS.length],
-      }))
-      .sort((a, b) => b.value - a.value)
-      .slice(0, DISPLAY_LIMITS.TOP_CATEGORIES);
-  }, [spendingByCategory, refreshKey]);
-
-  const total = useMemo(() => chartData.reduce((sum, item) => sum + item.value, 0) || 1, [chartData]);
+  const { slices: chartData, total } = useMemo(
+    () => buildGroupedCategoryChartSlices(spendingByCategory),
+    [spendingByCategory],
+  );
 
   const handleExport = () => {
     const exportData = chartData.map((item) => ({
       Category: item.name,
       Amount: item.value,
-      Percentage: `${((item.value / total) * 100).toFixed(2)}%`,
+      Percentage: `${((item.value / (total || 1)) * 100).toFixed(2)}%`,
     }));
     exportChartData(exportData, "category_breakdown");
+  };
+
+  const handleSliceClick = (slice: CategoryChartSlice) => {
+    navigateToCategory(slice.name);
   };
 
   return (
     <DashboardWidget
       title={UI_TEXT.CATEGORY_BREAKDOWN}
-      onRefresh={() => setRefreshKey((k) => k + 1)}
       onExport={handleExport}
       className={className}
     >
@@ -97,6 +90,12 @@ export default function CategoryBreakdownChart({ className = "" }: CategoryBreak
                   outerRadius={CHART_CONFIG.PIE_OUTER_RADIUS}
                   paddingAngle={2}
                   strokeWidth={1}
+                  style={{ cursor: "pointer" }}
+                  activeShape={{ stroke: "var(--color-primary)", strokeWidth: 2 }}
+                  onClick={(_, index) => {
+                    const slice = chartData[index];
+                    if (slice) handleSliceClick(slice);
+                  }}
                 >
                   {chartData.map((entry) => (
                     <Cell
@@ -109,20 +108,34 @@ export default function CategoryBreakdownChart({ className = "" }: CategoryBreak
                 <Tooltip content={<CustomTooltip />} />
               </PieChart>
             </ResponsiveContainer>
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+              <p className="text-xs font-medium text-on-surface-variant">{UI_TEXT.TOTAL_SPENT}</p>
+              <p className="mt-0.5 text-lg font-bold tabular-nums tracking-tight text-brand-deep">
+                {CURRENCY_SYMBOL}
+                {formatCurrency(total)}
+              </p>
+            </div>
           </div>
           <ul className="mt-2 flex flex-wrap justify-center gap-x-4 gap-y-2 px-2">
             {chartData.map((item) => {
-              const pct = ((item.value / total) * 100).toFixed(1);
+              const pct = ((item.value / (total || 1)) * 100).toFixed(1);
               return (
-                <li
-                  key={item.name}
-                  className="flex items-center gap-2 text-xs text-gray-600"
-                  title={formatCurrencyForChart(item.value)}
-                >
-                  <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ backgroundColor: item.color }} />
-                  <span className="truncate">
-                    {item.name} <span className="text-gray-400">({pct}%)</span>
-                  </span>
+                <li key={item.name}>
+                  <button
+                    type="button"
+                    onClick={() => handleSliceClick(item)}
+                    className={cn(
+                      "flex items-center gap-2 rounded-lg px-1 py-0.5 text-xs text-on-surface-variant",
+                      "transition-colors hover:bg-surface-low hover:text-brand-deep",
+                    )}
+                    title={formatCurrencyForChart(item.value)}
+                  >
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ backgroundColor: item.color }} />
+                    <span className="truncate">
+                      {item.name}{" "}
+                      <span className="font-numeric text-outline">({pct}%)</span>
+                    </span>
+                  </button>
                 </li>
               );
             })}

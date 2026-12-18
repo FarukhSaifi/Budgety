@@ -28,7 +28,7 @@ export function NumericKeypad({
               key={key}
               type="button"
               onClick={onBackspace}
-              className="flex h-14 items-center justify-center rounded-2xl bg-white text-brand-deep shadow-sm active:scale-95"
+              className="flex h-14 items-center justify-center rounded-2xl bg-card text-brand-deep shadow-sm active:scale-95"
               aria-label="Backspace"
             >
               <BackspaceIcon className="h-5 w-5" />
@@ -41,7 +41,7 @@ export function NumericKeypad({
               key={key}
               type="button"
               onClick={onDecimal}
-              className="flex h-14 items-center justify-center rounded-2xl bg-white text-lg font-semibold text-brand-deep shadow-sm active:scale-95"
+              className="flex h-14 items-center justify-center rounded-2xl bg-card text-lg font-semibold text-brand-deep shadow-sm active:scale-95"
             >
               .
             </button>
@@ -52,7 +52,7 @@ export function NumericKeypad({
             key={key}
             type="button"
             onClick={() => onDigit(key)}
-            className="flex h-14 items-center justify-center rounded-2xl bg-white text-lg font-semibold text-brand-deep shadow-sm active:scale-95"
+            className="flex h-14 items-center justify-center rounded-2xl bg-card text-lg font-semibold text-brand-deep shadow-sm active:scale-95"
           >
             {key}
           </button>

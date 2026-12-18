@@ -1,17 +1,22 @@
 import type { HTMLAttributes, ReactNode } from "react";
 
+import { ICON_SYSTEM } from "@constants";
+
 import { cn } from "@utils/cn";
 
 export interface CardProps extends HTMLAttributes<HTMLDivElement> {
   padded?: boolean;
+  /** Subtle hover elevation for clickable cards */
+  interactive?: boolean;
 }
 
-export function Card({ padded = true, className, children, ...rest }: CardProps) {
+export function Card({ padded = true, interactive = false, className, children, ...rest }: CardProps) {
   return (
     <div
       className={cn(
         "glass-card rounded-card shadow-card",
-        padded && "p-4 md:p-5",
+        padded && "p-card-pad md:p-6",
+        interactive && ICON_SYSTEM.CARD_HOVER_CLASS,
         className,
       )}
       {...rest}

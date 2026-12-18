@@ -165,6 +165,8 @@ export const GMAIL_UI_TEXT = {
   SYNC_LOCKED_NEED_PASSWORD: "{count} password-locked statement(s) need a password — unlock them in Review below.",
   OAUTH_NOT_CONFIGURED_HINT:
     "Google OAuth credentials are not set in .env.local. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to enable Gmail sync.",
+  OAUTH_NOT_CONFIGURED_USER:
+    "Gmail auto-sync isn't available on this server yet. You can still upload PDF, CSV, or Excel statements anytime from Import.",
   PDF_PASSWORD: "PDF Statement Password",
   PDF_PASSWORD_PLACEHOLDER: "Optional (e.g. DOB/PAN)",
   PDF_PASSWORD_HINT: "Used if bank e-statements are password-locked",

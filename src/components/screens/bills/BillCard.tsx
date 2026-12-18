@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { createElement, useEffect, useRef, useState } from "react";
 
 import { CRED_DEFAULTS, CRED_UI_TEXT, CURRENCY_SYMBOL, UI_TEXT } from "@constants";
 
@@ -76,14 +76,14 @@ function statusLabel(status: BillDisplayStatus): string {
 
 function usePaidFlash(paid: boolean) {
   const cardRef = useRef<HTMLDivElement>(null);
-  const prevPaid = useRef(paid);
+  const prevPaidRef = useRef(paid);
 
   useEffect(() => {
-    if (!prevPaid.current && paid) {
+    if (!prevPaidRef.current && paid) {
       flashSuccess(cardRef.current);
       hapticTap();
     }
-    prevPaid.current = paid;
+    prevPaidRef.current = paid;
   }, [paid]);
 
   return cardRef;
@@ -117,7 +117,7 @@ function BillActionsMenu({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-brand-deep"
+        className="rounded-lg p-1.5 text-on-surface-variant hover:bg-surface-low hover:text-brand-deep"
         aria-label={UI_TEXT.MORE_OPTIONS}
         aria-expanded={open}
       >
@@ -171,7 +171,7 @@ function MobileBillCard({
   const display = resolveDisplayStatus(bill);
   const paid = isBillPaid(bill);
   const overdue = display === "overdue";
-  const { Icon, wrap } = resolveBillIcon(title, bill.category);
+  const billIcon = resolveBillIcon(title, bill.category);
   const dueText = formatDueRelative(bill.dueDate);
   const showPay = !paid;
   const cardRef = usePaidFlash(paid);
@@ -181,16 +181,16 @@ function MobileBillCard({
       <span
         className={cn(
           "flex h-10 w-10 shrink-0 items-center justify-center rounded-full shadow-sm",
-          wrap,
+          billIcon.wrap,
         )}
       >
-        <Icon className="h-5 w-5" />
+        {createElement(billIcon.Icon, { className: "h-5 w-5" })}
       </span>
 
       <div
         ref={cardRef}
         className={cn(
-          "relative min-w-0 flex-1 overflow-hidden rounded-2xl border border-white/50 bg-white/80 p-4 shadow-card backdrop-blur-sm",
+          "relative min-w-0 flex-1 overflow-hidden rounded-2xl border border-white/50 bg-card/80 p-4 shadow-card backdrop-blur-sm",
           overdue && "pl-5",
         )}
       >
@@ -206,7 +206,7 @@ function MobileBillCard({
             <h3 className="truncate text-base font-semibold text-brand-deep">
               {title}
             </h3>
-            <p className="mt-0.5 truncate text-xs text-gray-500">{vendor}</p>
+            <p className="mt-0.5 truncate text-xs text-on-surface-variant">{vendor}</p>
           </div>
           <div className="flex shrink-0 items-start gap-1">
             <p className="text-lg font-bold tabular-nums text-brand-deep">
@@ -235,7 +235,7 @@ function MobileBillCard({
               {CRED_UI_TEXT.SOURCE_BADGE}
             </span>
           )}
-          <span className="text-xs font-medium text-gray-500">{dueText}</span>
+          <span className="text-xs font-medium text-on-surface-variant">{dueText}</span>
         </div>
 
         {showPay && (
@@ -269,7 +269,7 @@ function DesktopBillCard({
   const display = resolveDisplayStatus(bill);
   const paid = isBillPaid(bill);
   const overdue = display === "overdue";
-  const { Icon, wrap } = resolveBillIcon(title, bill.category);
+  const billIcon = resolveBillIcon(title, bill.category);
   const dueText = formatDueRelative(bill.dueDate);
   const showPay = !paid;
   const cardRef = usePaidFlash(paid);
@@ -278,7 +278,7 @@ function DesktopBillCard({
     <div
       ref={cardRef}
       className={cn(
-        "flex flex-col justify-between rounded-xl border border-white/60 bg-white/90 p-4 shadow-card",
+        "flex flex-col justify-between rounded-xl border border-white/60 bg-card/90 p-4 shadow-card",
         className,
       )}
     >
@@ -287,16 +287,16 @@ function DesktopBillCard({
           <span
             className={cn(
               "flex h-10 w-10 shrink-0 items-center justify-center rounded-full",
-              wrap,
+              billIcon.wrap,
             )}
           >
-            <Icon className="h-5 w-5" />
+            {createElement(billIcon.Icon, { className: "h-5 w-5" })}
           </span>
           <div className="min-w-0">
             <p className="truncate text-base font-semibold text-brand-deep">
               {title}
             </p>
-            <p className="truncate text-xs text-gray-500">{vendor}</p>
+            <p className="truncate text-xs text-on-surface-variant">{vendor}</p>
           </div>
         </div>
         <div className="flex shrink-0 items-start gap-1">
@@ -320,7 +320,7 @@ function DesktopBillCard({
                 ? "bg-rose-100 text-expense"
                 : paid
                   ? "bg-emerald-50 text-income"
-                  : "bg-surface-high text-gray-600",
+                  : "bg-surface-high text-on-surface-variant",
             )}
           >
             {overdue && <WarningIcon className="h-3.5 w-3.5 shrink-0" />}

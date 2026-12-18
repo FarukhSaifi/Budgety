@@ -13,6 +13,7 @@ import { toDuplicateCheckPayload } from "@utils/duplicatePayload";
 import { mergeLockedQueue } from "@utils/gmailLockedQueue";
 import { safeParseJsonResponse } from "@utils/safeApiJson";
 import { showError, showInfo, showSuccess, showWarning } from "@utils/toast";
+import { gmailOAuthNotConfiguredUserMessage } from "@utils/userFacingMessage";
 
 import { authedFetch } from "@/lib/authedApiClient";
 import type { ParsedStatementTransaction } from "@/lib/statement/types";
@@ -90,20 +91,20 @@ export function useGmailIntegration(userId: string = GMAIL_DEFAULTS.DEFAULT_USER
       );
 
       if (!ok || !data?.url) {
-        showError(error || data?.error || GMAIL_ERROR_MESSAGES.OAUTH_NOT_CONFIGURED);
+        showError(error || data?.error || gmailOAuthNotConfiguredUserMessage());
         return;
       }
 
       // Defense in depth: only navigate to Google's OAuth consent endpoint.
       const authPrefix = `${GMAIL_ENDPOINTS.AUTH}?`;
       if (!data.url.startsWith(authPrefix)) {
-        showError(GMAIL_ERROR_MESSAGES.OAUTH_NOT_CONFIGURED);
+        showError(gmailOAuthNotConfiguredUserMessage());
         return;
       }
 
       window.location.href = data.url;
     } catch (err) {
-      showError(err instanceof Error ? err.message : GMAIL_ERROR_MESSAGES.OAUTH_NOT_CONFIGURED);
+      showError(err instanceof Error ? err.message : gmailOAuthNotConfiguredUserMessage());
     }
   }, [userId]);
 

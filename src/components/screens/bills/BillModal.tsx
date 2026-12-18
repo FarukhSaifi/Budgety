@@ -6,7 +6,9 @@ import { v4 as uuidv4 } from "uuid";
 
 import { DATE_CONSTANTS, NUMBER_FORMAT, RECURRENCE_LABELS, RECURRENCE_TYPES, UI_TEXT } from "@constants";
 
-import { Button, Field, Input, Modal, Select } from "@common";
+import { DialogConfirmPair, Field, Input, Modal, Select } from "@common";
+
+import { BudgetyDatePicker } from "@ui";
 
 import { toStorageDate } from "@hooks/useDateFormatter";
 import { useResetOnOpen } from "@hooks/useResetOnOpen";
@@ -32,7 +34,7 @@ export function BillModal({ open, onClose, bill }: BillModalProps) {
   const userId = useAppSelector((state) => state.auth.user?.uid);
   const [title, setTitle] = useState("");
   const [amount, setAmount] = useState("");
-  const [dueDate, setDueDate] = useState(todayInput());
+  const [dueDate, setDueDate] = useState(() => todayInput());
   const [recurrence, setRecurrence] = useState<RecurrenceType>("monthly");
   const [isRecurring, setIsRecurring] = useState(true);
   const [reminderDays, setReminderDays] = useState(String(DATE_CONSTANTS.DEFAULT_REMINDER_DAYS));
@@ -110,14 +112,15 @@ export function BillModal({ open, onClose, bill }: BillModalProps) {
       onClose={onClose}
       title={bill ? UI_TEXT.EDIT : UI_TEXT.ADD_BILL_REMINDER_TITLE}
       footer={
-        <>
-          <Button variant="ghost" onClick={onClose} disabled={submitting}>
-            {UI_TEXT.CANCEL}
-          </Button>
-          <Button type="submit" form="bill-form" loading={submitting}>
-            {UI_TEXT.SAVE}
-          </Button>
-        </>
+        <DialogConfirmPair
+          onCancel={onClose}
+          onConfirm={() => undefined}
+          cancelDisabled={submitting}
+          confirmLabel={UI_TEXT.SAVE}
+          confirmType="submit"
+          confirmForm="bill-form"
+          confirmLoading={submitting}
+        />
       }
     >
       <form id="bill-form" onSubmit={handleSubmit} className="space-y-4">
@@ -137,7 +140,12 @@ export function BillModal({ open, onClose, bill }: BillModalProps) {
             />
           </Field>
           <Field label={UI_TEXT.DUE_DATE} required>
-            <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+            <BudgetyDatePicker
+              value={dueDate}
+              onChange={(next) => setDueDate(next ?? "")}
+              views={["year", "month", "day"]}
+              slotProps={{ textField: { size: "small", fullWidth: true } }}
+            />
           </Field>
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -163,12 +171,12 @@ export function BillModal({ open, onClose, bill }: BillModalProps) {
             />
           </Field>
         </div>
-        <label className="flex items-center gap-2 text-sm text-gray-700">
+        <label className="flex items-center gap-2 text-sm text-on-surface">
           <input
             type="checkbox"
             checked={isRecurring}
             onChange={(e) => setIsRecurring(e.target.checked)}
-            className="h-4 w-4 rounded border-gray-300 text-primary-main focus:ring-primary-main"
+            className="h-4 w-4 rounded border-outline-variant text-primary-main focus:ring-primary-main"
           />
           {UI_TEXT.RECURRING_BILL}
         </label>

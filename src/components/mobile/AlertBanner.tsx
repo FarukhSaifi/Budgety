@@ -56,7 +56,7 @@ export function AlertBanner({
         <button
           type="button"
           onClick={onDismiss}
-          className="shrink-0 rounded-full p-1 text-on-surface-variant hover:bg-black/5 hover:text-brand-deep dark:hover:bg-white/10"
+          className="shrink-0 rounded-full p-1 text-on-surface-variant hover:bg-black/5 hover:text-brand-deep dark:hover:bg-card/10"
           aria-label="Dismiss"
         >
           <CloseIcon className="h-4 w-4" />

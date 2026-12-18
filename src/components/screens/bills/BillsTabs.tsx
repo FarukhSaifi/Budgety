@@ -48,7 +48,7 @@ export function BillsTabs({
               "relative flex-1 py-3.5 text-center text-sm transition-colors md:flex-none md:px-4",
               active
                 ? "border-b-2 border-primary-main font-semibold text-primary-main"
-                : "font-medium text-gray-500 hover:text-brand-deep",
+                : "font-medium text-on-surface-variant hover:text-brand-deep",
             )}
           >
             {tab.label}

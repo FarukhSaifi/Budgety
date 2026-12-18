@@ -1,10 +1,7 @@
-import { ERROR_MESSAGES, STATEMENT_IMPORT, TRANSACTION_TYPES } from "@constants";
+import { CATEGORY_AI, ERROR_MESSAGES, STATEMENT_IMPORT, TRANSACTION_TYPES } from "@constants";
 
 import { builtInCategoriesForType, resolveCategoryName } from "@utils/categoryNormalize";
-import {
-  formatKnownUpiPayeePromptRules,
-  resolveKnownUpiPayeeCategory,
-} from "@utils/transactionCategorization";
+import { formatKnownUpiPayeePromptRules, resolveKnownUpiPayeeCategory } from "@utils/transactionCategorization";
 
 import type { TransactionType } from "@/types";
 
@@ -131,11 +128,19 @@ async function suggestWithGoogle(prompt: string): Promise<unknown> {
       prompt,
       temperature: 0.2,
       json: true,
+      model: CATEGORY_AI.PRIMARY_MODEL,
+      modelFallbacks: CATEGORY_AI.MODEL_FALLBACKS,
       dedupeKey: `suggest-category:${prompt.slice(0, 280)}`,
       timeoutMs: 20_000,
     });
   } catch (err) {
     if (err instanceof Error && err.message === "AI_REQUEST_TIMEOUT") throw err;
+    if (
+      err instanceof Error &&
+      (err.message === ERROR_MESSAGES.AI_RATE_LIMITED || err.message === ERROR_MESSAGES.AI_UNAVAILABLE)
+    ) {
+      throw err;
+    }
     // Keep client messages generic — do not nest provider/parse error bodies.
     throw new Error(ERROR_MESSAGES.AI_SUGGEST_CATEGORY_FAILED.replace("{message}", "please try again"), {
       cause: err,
@@ -166,9 +171,7 @@ async function suggestWithOpenAi(prompt: string, apiKey: string): Promise<unknow
 
   if (!response.ok) {
     // Status only — never forward provider response bodies to API clients.
-    throw new Error(
-      ERROR_MESSAGES.AI_SUGGEST_CATEGORY_FAILED.replace("{message}", `HTTP ${response.status}`),
-    );
+    throw new Error(ERROR_MESSAGES.AI_SUGGEST_CATEGORY_FAILED.replace("{message}", `HTTP ${response.status}`));
   }
 
   const data = (await response.json()) as {
@@ -209,9 +212,7 @@ export async function suggestCategoryWithAi(input: SuggestCategoryRequest): Prom
 
   const prompt = buildPrompt({ ...input, title });
   const raw =
-    resolved.provider === "google"
-      ? await suggestWithGoogle(prompt)
-      : await suggestWithOpenAi(prompt, resolved.apiKey);
+    resolved.provider === "google" ? await suggestWithGoogle(prompt) : await suggestWithOpenAi(prompt, resolved.apiKey);
 
   const suggestion = normalizeSuggestion(raw, input.typeHint);
   if (suggestion.type === TRANSACTION_TYPES.INCOME) return suggestion;

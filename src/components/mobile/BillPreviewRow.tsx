@@ -1,5 +1,7 @@
 "use client";
 
+import { createElement } from "react";
+
 import { CURRENCY_SYMBOL, UI_TEXT } from "@constants";
 
 import {
@@ -65,28 +67,28 @@ export function BillPreviewRow({
   className,
 }: BillPreviewRowProps) {
   const title = bill.title || bill.name || UI_TEXT.BILLS;
-  const { Icon, wrap } = resolveBillIcon(title);
+  const billIcon = resolveBillIcon(title);
 
   return (
     <button
       type="button"
       onClick={onClick}
       className={cn(
-        "flex w-full items-center gap-3 rounded-2xl bg-white px-3 py-3 text-left shadow-card",
+        "flex w-full items-center gap-3 rounded-2xl bg-card px-3 py-3 text-left shadow-card",
         className,
       )}
     >
       <span
         className={cn(
           "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl",
-          wrap,
+          billIcon.wrap,
         )}
       >
-        <Icon className="h-5 w-5" />
+        {createElement(billIcon.Icon, { className: "h-5 w-5" })}
       </span>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-semibold text-brand-deep">{title}</p>
-        <p className="truncate text-xs text-gray-400">
+        <p className="truncate text-xs text-on-surface-variant">
           {UI_TEXT.DUE} {formatDue(bill.dueDate)}
           {daysLeft != null && daysLeft >= 0
             ? ` · ${daysLeft} ${UI_TEXT.DAYS_LEFT}`

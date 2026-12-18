@@ -6,7 +6,9 @@ import { v4 as uuidv4 } from "uuid";
 
 import { NUMBER_FORMAT, UI_TEXT } from "@constants";
 
-import { Button, Field, Input, Modal } from "@common";
+import { DialogConfirmPair, Field, Input, Modal } from "@common";
+
+import { BudgetyDatePicker } from "@ui";
 
 import { toStorageDate } from "@hooks/useDateFormatter";
 import { useResetOnOpen } from "@hooks/useResetOnOpen";
@@ -33,7 +35,7 @@ export function GoalModal({ open, onClose, goal }: GoalModalProps) {
   const [title, setTitle] = useState("");
   const [targetAmount, setTargetAmount] = useState("");
   const [savedAmount, setSavedAmount] = useState("");
-  const [targetDate, setTargetDate] = useState(todayInput());
+  const [targetDate, setTargetDate] = useState(() => todayInput());
   const [submitting, setSubmitting] = useState(false);
 
   useResetOnOpen(open, goal?.id, () => {
@@ -72,7 +74,7 @@ export function GoalModal({ open, onClose, goal }: GoalModalProps) {
             },
           }),
         ).unwrap();
-        showSuccess(UI_TEXT.SUCCESS_GOAL_ADDED);
+        showSuccess(UI_TEXT.SUCCESS_GOAL_UPDATED);
       } else {
         const newGoal: Goal = {
           id: uuidv4(),
@@ -98,14 +100,15 @@ export function GoalModal({ open, onClose, goal }: GoalModalProps) {
       onClose={onClose}
       title={goal ? UI_TEXT.EDIT : UI_TEXT.ADD_NEW_SAVINGS_GOAL_TITLE}
       footer={
-        <>
-          <Button variant="ghost" onClick={onClose} disabled={submitting}>
-            {UI_TEXT.CANCEL}
-          </Button>
-          <Button type="submit" form="goal-form" loading={submitting}>
-            {UI_TEXT.SAVE}
-          </Button>
-        </>
+        <DialogConfirmPair
+          onCancel={onClose}
+          onConfirm={() => undefined}
+          cancelDisabled={submitting}
+          confirmLabel={UI_TEXT.SAVE}
+          confirmType="submit"
+          confirmForm="goal-form"
+          confirmLoading={submitting}
+        />
       }
     >
       <form id="goal-form" onSubmit={handleSubmit} className="space-y-4">
@@ -137,7 +140,12 @@ export function GoalModal({ open, onClose, goal }: GoalModalProps) {
           </Field>
         </div>
         <Field label={UI_TEXT.DATE_PLACEHOLDER}>
-          <Input type="date" value={targetDate} onChange={(e) => setTargetDate(e.target.value)} />
+          <BudgetyDatePicker
+            value={targetDate}
+            onChange={(next) => setTargetDate(next ?? todayInput())}
+            views={["year", "month", "day"]}
+            slotProps={{ textField: { size: "small", fullWidth: true } }}
+          />
         </Field>
       </form>
     </Modal>

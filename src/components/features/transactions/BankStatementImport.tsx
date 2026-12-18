@@ -114,6 +114,7 @@ import {
 import { interruptImportStream, runImportStream } from "@utils/importStreamRunner";
 import { safeParseJsonResponse } from "@utils/safeApiJson";
 import { showError, showInfo, showSuccess } from "@utils/toast";
+import { importFirestoreBlockedUserMessage } from "@utils/userFacingMessage";
 
 import { authedFetch } from "@/lib/authedApiClient";
 import { mapStatementApiError } from "@/lib/statement/pdfPasswordError";
@@ -1093,7 +1094,7 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
               ? String((err as { message?: unknown }).message || "")
               : "";
         const message = /permission|insufficient/i.test(raw)
-          ? ERROR_MESSAGES.IMPORT_FIRESTORE_BLOCKED
+          ? importFirestoreBlockedUserMessage()
           : raw || ERROR_MESSAGES.SAVE_FAILED;
         const interrupted = markJobInterrupted(activeStreamJobRef.current || job);
         if (!writeImportStreamJob(userId, interrupted)) {
@@ -1331,7 +1332,7 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
           <a
             href={UI_TEXT.SAMPLE_CSV_PATH}
             download={UI_TEXT.SAMPLE_CSV_FILENAME}
-            className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-primary-main px-4 text-sm font-medium text-white shadow-glow transition hover:bg-primary-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-main/40 sm:w-auto"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-outline-variant/60 bg-card px-4 text-sm font-medium text-brand-deep transition hover:bg-surface-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-main/40 sm:w-auto"
           >
             <DownloadIcon className="h-4 w-4" />
             {UI_TEXT.IMPORT_SAMPLE_CSV}
@@ -1610,7 +1611,7 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
                         handleUnlockSubmit();
                       }
                     }}
-                    className="h-10 w-full rounded-xl border border-outline-variant bg-surface-low pl-9 pr-10 text-sm text-brand-deep outline-none ring-primary-main/30 placeholder:text-on-surface-variant focus:ring-2 disabled:opacity-60"
+                    className="h-11 w-full rounded-xl border border-outline-variant bg-surface-low pl-9 pr-12 text-sm text-brand-deep outline-none ring-primary-main/30 placeholder:text-on-surface-variant focus:ring-2 disabled:opacity-60"
                   />
                   <button
                     type="button"
@@ -1619,7 +1620,10 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
                     aria-label={
                       showPdfPassword ? DESIGN_SYSTEM_UI.HIDE_PASSWORD : DESIGN_SYSTEM_UI.SHOW_PASSWORD
                     }
-                    className="absolute right-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-on-surface-variant transition-colors hover:bg-surface-container hover:text-brand-deep disabled:opacity-50"
+                    className={cn(
+                      "absolute right-1 top-1/2 inline-flex -translate-y-1/2 items-center justify-center rounded-lg text-on-surface-variant transition-colors hover:bg-surface-container hover:text-brand-deep disabled:opacity-50",
+                      RESPONSIVE.TOUCH_TARGET_CLASS,
+                    )}
                   >
                     {showPdfPassword ? (
                       <VisibilityOffIcon className="h-4 w-4" aria-hidden />
@@ -1847,7 +1851,7 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
             />
           </div>
 
-          <div className="max-h-[50vh] space-y-2 overflow-y-auto p-3 lg:hidden">
+          <div className="space-y-2 p-3 pb-28 lg:hidden">
             {filteredMobileStaging.length === 0 ? (
               <p className="py-8 text-center text-sm text-on-surface-variant">
                 {triageFilter === IMPORT_TRIAGE_FILTERS.ALL
@@ -1869,7 +1873,7 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
             )}
           </div>
 
-          <div className="flex flex-col gap-4 border-t border-outline-variant/60 bg-card px-4 py-4 sm:px-6">
+          <div className="sticky bottom-0 z-20 flex flex-col gap-4 border-t border-outline-variant/60 bg-card/95 px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur-md sm:px-6 lg:static lg:bg-card lg:pb-4 lg:backdrop-blur-none">
             {(importing || importProgress) && importProgress ? (
               <div className="w-full space-y-2">
                 <ProgressPercent

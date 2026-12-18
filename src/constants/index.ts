@@ -261,6 +261,10 @@ export const UI_PERIOD_STORAGE_KEY = "budgety.ui.period";
 /** localStorage key for Ask Budgety AI consent. */
 export const ASSISTANT_CONSENT_STORAGE_KEY = "budgety.assistant.consent.v1";
 
+export const LAST_PAYMENT_MODE_STORAGE_KEY = "budgety.lastPaymentMode.v1";
+
+export const ONBOARDING_DISMISS_STORAGE_PREFIX = "budgety.onboarding.v1.";
+
 /** Sentinel value in category selects for opening the “add category” flow. */
 export const ADD_CATEGORY_OPTION_VALUE = "__ADD_NEW_CATEGORY__";
 
@@ -363,11 +367,17 @@ export const UI_TEXT = {
   ADD_GOAL: "Add Savings Goal",
   SAVINGS_GOALS: "Savings Goals",
   GOAL_NAME: "Goal Name",
+  GOAL_ADD_SAVED: "+ Add Saved",
+  GOAL_QUICK_DEPOSIT_CUSTOM: "Custom",
+  GOAL_QUICK_DEPOSIT_ARIA: "Add {amount} to saved amount",
+  GOAL_SAVE_PACE_HINT: "Save {amount}/mo to stay on track",
   TARGET_AMOUNT: "Target Amount",
   CURRENT_AMOUNT: "Current Amount",
   PROGRESS: "Progress",
   TRANSACTIONS: "Transactions",
   NO_TRANSACTIONS: "No transactions yet. Add your first transaction!",
+  NO_MATCHING_TRANSACTIONS_TITLE: "No matching transactions in {period}",
+  NO_MATCHING_TRANSACTIONS_HINT: "Try clearing filters or searching all time.",
   NO_GOALS: "No savings goals yet. Create your first goal!",
   MONTHLY_BREAKDOWN: "Monthly Breakdown",
   YEARLY_BREAKDOWN: "Yearly Breakdown",
@@ -405,6 +415,8 @@ export const UI_TEXT = {
     "Google sign-in could not finish after redirect. Allow popups for this site and try again, or confirm the Vercel domain is authorized in Firebase Auth.",
   AUTH_ERROR_NETWORK: "Network error. Check your connection and try again.",
   AUTH_ERROR_NOT_CONFIGURED: "Authentication is not configured. Set the NEXT_PUBLIC_FIREBASE_* environment variables.",
+  AUTH_ERROR_NOT_CONFIGURED_USER:
+    "Sign-in is temporarily unavailable on this app. Please try again later or contact support.",
   AUTH_SUCCESS_SIGNED_IN: "Signed in successfully",
   AUTH_SUCCESS_SIGNED_UP: "Account created successfully",
   AUTH_SUCCESS_SIGNED_OUT: "Signed out",
@@ -414,6 +426,14 @@ export const UI_TEXT = {
   AUTH_GENERIC_ERROR: "Something went wrong",
   AUTH_CONTINUE_WITH_GOOGLE: "Continue with Google",
   AUTH_OR: "or",
+  AUTH_OR_CONTINUE_WITH_EMAIL: "or continue with email",
+  AUTH_SHOW_PASSWORD: "Show password",
+  AUTH_HIDE_PASSWORD: "Hide password",
+  AUTH_VALIDATION_EMAIL_REQUIRED: "Enter your email address",
+  AUTH_VALIDATION_EMAIL_INVALID: "Enter a valid email address",
+  AUTH_VALIDATION_PASSWORD_REQUIRED: "Enter your password",
+  AUTH_VALIDATION_PASSWORD_MIN: "Password must be at least 6 characters",
+  AUTH_VALIDATION_NAME_REQUIRED: "Enter your name",
   SELECT_PERIOD: "Select Period",
   VIEW_PERIOD_LABEL_SHORT: "View Period",
   MONTH_LABEL: "Month",
@@ -453,6 +473,8 @@ export const UI_TEXT = {
   COMPREHENSIVE_FINANCIAL_ANALYSIS: "Comprehensive financial analysis and insights",
   REPORTS_SUBTITLE: "Deep dive into your financial health and future projections.",
   THIS_MONTH: "This Month",
+  JUMP_TO_THIS_MONTH: "Jump to This Month",
+  PROFILE_AND_SETTINGS: "Profile & settings",
   EXPORT_CSV: "Export CSV",
   BUDGET_ADHERENCE: "Budget Adherence",
   ADHERENCE_SCORE: "{score}% Score",
@@ -490,6 +512,7 @@ export const UI_TEXT = {
   DELETE_BILL_TITLE: "Delete Bill Reminder",
   DELETE_RECURRING_TITLE: "Delete Recurring Transaction",
   CLEANUP_IMPORTED_DATA: "Cleanup Imported Data",
+  CLEANUP_SHORT: "Cleanup",
   CLEANUP_IMPORTED_DESCRIPTION:
     "This will permanently delete all transactions that were imported from files. This action cannot be undone.",
   CONFIRM_CLEANUP_IMPORTED: "Are you sure you want to delete all imported transactions? This action cannot be undone.",
@@ -577,7 +600,7 @@ export const UI_TEXT = {
   IMPORT_PROGRESS_ARIA: "Import parse progress",
   IMPORT_PREVIEW_TITLE: "Import Preview",
   IMPORT_PREVIEW_SUBTITLE:
-    "Deselect any rows you want to skip. Exact and AI near-duplicates are flagged and unchecked by default — re-select them if you still want to import.",
+    "Deselect any rows you want to skip. Exact duplicates are blocked from import. AI near-duplicates are flagged and unchecked — confirm them in Review before importing.",
   IMPORT_APPROVE: "Import selected",
   IMPORT_ITEMS: "Import {count} Items",
   IMPORT_SELECT_ALL: "Select all",
@@ -587,9 +610,9 @@ export const UI_TEXT = {
   IMPORT_DUPLICATE_IN_ACCOUNT: "Already in account",
   IMPORT_DUPLICATE_IN_FILE: "Duplicate in this file",
   IMPORT_DUPLICATE_BANNER:
-    "{count} possible duplicate(s) found — unchecked by default. Re-select any you still want to import ({selected} selected).",
+    "{count} exact duplicate(s) blocked from import — already in your account or this batch ({selected} were re-selected and will be skipped).",
   IMPORT_DUPLICATE_BANNER_NONE_SELECTED:
-    "{count} possible duplicate(s) found — unchecked by default. Re-select any you still want to import.",
+    "{count} exact duplicate(s) blocked from import — already in your account or this batch.",
   IMPORT_AI_DUPLICATE_BADGE: "Possible duplicate (AI)",
   IMPORT_AI_DUPLICATE_BANNER:
     "{count} AI-flagged near-duplicate(s) — unchecked for review. Confirm before importing ({selected} selected).",
@@ -598,7 +621,7 @@ export const UI_TEXT = {
   IMPORT_FILE_FORMAT_GUIDE_TITLE: "How it works",
   IMPORT_SUCCESS_COUNT: "Successfully imported {count} transaction(s)!",
   IMPORT_SUCCESS_WITH_DUPLICATES:
-    "Successfully imported {count} transaction(s), including {duplicates} previously flagged duplicate(s).",
+    "Successfully imported {count} transaction(s). {duplicates} exact duplicate(s) were skipped.",
   IMPORT_SUCCESS_WITH_SKIPPED: "Successfully imported {count} transaction(s). {skipped} duplicate(s) were skipped.",
   IMPORT_NONE_SELECTED: "Select at least one transaction to import.",
   IMPORT_SUPPORT: "Support",
@@ -689,6 +712,7 @@ export const UI_TEXT = {
   TOTAL_LABEL: "Total",
   PROFILE: "Profile",
   TRANSFER: "Transfer",
+  CREDIT_CARD: "Credit Card",
   ALL: "All",
   OUTCOME: "Outcome",
   BUDGET: "Budget",
@@ -822,6 +846,8 @@ export const UI_TEXT = {
   SUCCESS_RECURRING_ACTIVATED: "Recurring transaction activated successfully!",
   SUCCESS_RECURRING_PAUSED: "Recurring transaction paused successfully!",
   SUCCESS_GOAL_ADDED: "Savings goal added successfully!",
+  SUCCESS_GOAL_UPDATED: "Savings goal updated successfully!",
+  SUCCESS_GOAL_SAVED: "Amount added to your goal!",
   SUCCESS_GOAL_DELETED: "Savings goal deleted successfully",
   SUCCESS_EXPORT: "Data exported successfully as {filename}",
 
@@ -1066,6 +1092,11 @@ export const ERROR_MESSAGES = {
   SERVER_ERROR: "An error occurred. Please try again.",
   DB_NOT_CONFIGURED: "Database not configured",
   BOUNDARY_FALLBACK: "Something went wrong. Please refresh the page.",
+  BOUNDARY_SECTION_FALLBACK: "This section couldn’t load. Try again or continue browsing.",
+  API_INTERNAL_ERROR_USER: "Something went wrong on our side. Please try again in a moment.",
+  API_NOT_FOUND_USER: "We couldn’t reach that feature. Refresh the page and try again.",
+  IMPORT_FIRESTORE_BLOCKED_USER:
+    "We couldn’t save your data. Check that you’re signed in, then try again.",
   CSV_READ_FAILED: "Failed to read CSV file. Please try again.",
   PDF_NO_VALID_TRANSACTIONS: "No valid transactions found in the PDF file",
   EXCEL_READ_FAILED: "Failed to read Excel file. Please try again.",
@@ -1113,15 +1144,15 @@ export const ERROR_MESSAGES = {
   AI_PARSE_INVALID_JSON: "AI returned an unexpected response. Please try again.",
   AI_PARSE_EMPTY_RESPONSE: "AI returned an empty response. Please try again.",
   /** Password may already be correct — AI provider throttled the parse. */
-  AI_RATE_LIMITED:
-    "Statement unlocked, but AI parsing is rate-limited right now. Wait a moment and tap Unlock again.",
+  AI_RATE_LIMITED: "Statement unlocked, but AI parsing is rate-limited right now. Wait a moment and tap Unlock again.",
   /** Password may already be correct — AI provider temporarily down. */
-  AI_UNAVAILABLE:
-    "Statement unlocked, but AI parsing is temporarily unavailable. Wait a moment and tap Unlock again.",
+  AI_UNAVAILABLE: "Statement unlocked, but AI parsing is temporarily unavailable. Wait a moment and tap Unlock again.",
   AI_SUGGEST_CATEGORY_FAILED: "AI could not suggest a category: {message}",
   AI_SUGGEST_CATEGORY_INVALID: "AI returned an invalid category suggestion.",
   PARSE_STATEMENT_FAILED: "Failed to parse bank statement. Please try again.",
   SUGGEST_CATEGORY_TITLE_REQUIRED: "A transaction title is required to suggest a category.",
+  SUGGEST_CATEGORY_TITLE_TOO_LONG: "Transaction title is too long for category suggestion.",
+  API_RATE_LIMITED: "Too many requests. Please wait a moment and try again.",
   AUTH_REQUIRED: "Sign in to continue.",
   ADMIN_SDK_NOT_CONFIGURED:
     "Admin is not configured. Set FIREBASE_ADMIN_* credentials (and ADMIN_UIDS for the first admin) on the server.",
@@ -1142,6 +1173,33 @@ export const ERROR_MESSAGES = {
  * Server prefers Gemini (GOOGLE_GENERATIVE_AI_API_KEY / GEMINI_API_KEY),
  * then falls back to OpenAI (OPENAI_API_KEY). Keys are server-only.
  */
+/**
+ * Category suggest-category accuracy-first model chain (see docs/investigations).
+ * Distinct from statement-lite primary so categorize can prefer stronger Flash.
+ */
+export const CATEGORY_AI = {
+  PRIMARY_MODEL: "gemini-3.8-flash",
+  MODEL_FALLBACKS: ["gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-flash-latest"] as const,
+  /** Max parallel unique-title AI suggests during import enrich. */
+  ENRICH_CONCURRENCY: 2,
+  MAX_UNIQUE_SUGGESTS: 40,
+  /** Max title length accepted by `/api/suggest-category`. */
+  MAX_TITLE_CHARS: 200,
+  /** Short-lived identical-request cache TTL on the suggest-category route. */
+  RESULT_CACHE_TTL_MS: 60_000,
+  /** Max custom category names accepted per type in the request body. */
+  MAX_EXISTING_CATEGORY_NAMES: 40,
+} as const;
+
+/**
+ * Per-user in-memory rate limits for expensive / AI-facing API routes.
+ * Limits are per server instance (not global across replicas).
+ */
+export const API_RATE_LIMIT = {
+  SUGGEST_CATEGORY: { limit: 30, windowMs: 60_000 },
+  GMAIL_SYNC: { limit: 8, windowMs: 60_000 },
+} as const;
+
 export const STATEMENT_IMPORT = {
   // gemini-2.5-flash is blocked for many new API keys; use current Flash.
   /** Prefer models with separate free-tier capacity when primary is quota-exhausted. */
@@ -1292,6 +1350,8 @@ export const MODAL = {
   Z_STEP: 10,
   ENTER_MS: 240,
   EXIT_MS: 200,
+  /** Mobile sheet max-height — prefer `dvh` for iOS keyboard / dynamic viewport. */
+  SHEET_MAX_HEIGHT_CLASS: "max-h-[min(92dvh,100dvh)]",
 } as const;
 
 // App branding (Stitch project 9083140746767418409)
@@ -1424,6 +1484,11 @@ export const CHART_CONFIG = {
   ],
   HEIGHT: 300,
   MARGIN: { top: 20, right: 30, left: 20, bottom: 20 },
+  /** Dashboard Monthly Trend — room for compact Y ticks without overlap. */
+  TREND_MARGIN: { top: 8, right: 12, left: 4, bottom: 4 },
+  Y_AXIS_WIDTH: 52,
+  Y_AXIS_TICK_COUNT: 5,
+  TICK_FONT_SIZE: 11,
   PIE_OUTER_RADIUS: 100,
   PIE_INNER_RADIUS: 70,
   DEFAULT_CHART_HEIGHT: 300,
@@ -1446,9 +1511,24 @@ export const DIALOG_CONFIG = {
   FORM_GROUP_CLASS: "my-4",
 };
 
+/** Shared Cancel / OK (primary) treatment for Modal footers and confirm dialogs. */
+export const DIALOG_ACTIONS = {
+  FOOTER_CLASS:
+    "flex w-full shrink-0 flex-col border-t border-outline-variant/50 bg-surface-low/50 px-5 py-3.5 sm:py-4",
+  END_CLASS:
+    "flex w-full flex-col-reverse gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end sm:gap-3",
+  SPLIT_CLASS: "flex w-full min-w-0 items-center gap-2 sm:gap-3",
+  BUTTON_TOUCH_CLASS: "min-h-11 w-full justify-center sm:w-auto",
+  CANCEL_WIDTH_CLASS: "min-w-20 sm:min-w-24",
+  PRIMARY_WIDTH_CLASS: "min-w-24 sm:min-w-28",
+  ACTION_GROUP_CLASS: "ml-auto flex w-full shrink-0 flex-col-reverse gap-2.5 sm:ml-0 sm:w-auto sm:flex-row sm:gap-3",
+} as const;
+
 // Display Limits
 export const DISPLAY_LIMITS = {
   TOP_CATEGORIES: 8,
+  /** Donut / category charts: show top N slices and roll the rest into Other. */
+  CHART_TOP_CATEGORY_SLICES: 5,
   PREVIEW_ITEMS: 5,
   PREVIEW_ROWS: 50,
   TOP_CATEGORIES_ANALYSIS: 10,
@@ -1461,6 +1541,241 @@ export const DISPLAY_LIMITS = {
   ASSISTANT_MAX_MESSAGE_CHARS: 2000,
   CASH_FLOW_NEAR_TERM_DAYS: 14,
 };
+
+/** Design system — table virtualization & density thresholds */
+export const DATA_TABLE = {
+  VIRTUALIZE_AFTER_ROWS: 80,
+  DENSITY_COMPACT: "compact",
+  DENSITY_COMFORTABLE: "comfortable",
+  ROW_HEIGHT_COMPACT: 44,
+  ROW_HEIGHT_COMFORTABLE: 56,
+  ESTIMATE_SIZE_IMPORT: 52,
+} as const;
+
+export const DATA_TABLE_DENSITY = {
+  COMPACT: "compact",
+  COMFORTABLE: "comfortable",
+} as const;
+
+/**
+ * Responsive breakpoints — match Tailwind default `screens`
+ * (sm / md / lg / xl). Prefer these over magic pixel strings.
+ */
+export const BREAKPOINTS = {
+  SM: 640,
+  MD: 768,
+  LG: 1024,
+  XL: 1280,
+} as const;
+
+/**
+ * Primary iPhone Pro Max CSS viewports for mobile QA and large-phone density rules.
+ * Physical @3x; layout uses CSS px. Safe areas: Dynamic Island + home indicator.
+ */
+export const DEVICE_VIEWPORTS = {
+  IPHONE_15_PRO_MAX: {
+    WIDTH_CSS_PX: 430,
+    HEIGHT_CSS_PX: 932,
+    DEVICE_PIXEL_RATIO: 3,
+    LABEL: "iPhone 15 Pro Max",
+  },
+  IPHONE_18_PRO_MAX: {
+    WIDTH_CSS_PX: 440,
+    HEIGHT_CSS_PX: 956,
+    DEVICE_PIXEL_RATIO: 3,
+    LABEL: "iPhone 18 Pro Max",
+  },
+} as const;
+
+/**
+ * Mobile / responsive conventions for dashboard shell + transactions surfaces.
+ * Table strategy: card-stack below breakpoint; TanStack table from breakpoint up.
+ */
+export const RESPONSIVE = {
+  MIN_VIEWPORT_PX: 320,
+  /** Large phones (6.7–6.9″ Pro Max). Enables 2-up summary grids below `md`. */
+  LARGE_PHONE_MIN_WIDTH_PX: DEVICE_VIEWPORTS.IPHONE_15_PRO_MAX.WIDTH_CSS_PX,
+  PHONE_LG_MIN_CLASS: "phone-lg",
+  /** Browser / Playwright verification widths (exact Pro Max CSS widths). */
+  PRIMARY_PHONE_VERIFY_WIDTHS_PX: [
+    DEVICE_VIEWPORTS.IPHONE_15_PRO_MAX.WIDTH_CSS_PX,
+    DEVICE_VIEWPORTS.IPHONE_18_PRO_MAX.WIDTH_CSS_PX,
+  ] as const,
+  TOUCH_TARGET_MIN_PX: 44,
+  /** Prevents iOS Safari auto-zoom on focus. */
+  INPUT_FONT_SIZE_MOBILE_PX: 16,
+  TOUCH_TARGET_CLASS: "min-h-11 min-w-11",
+  INPUT_TEXT_MOBILE_CLASS: "text-base md:text-sm",
+  /** MUI `DatePicker` uses MobileDatePicker below this query. */
+  DATE_PICKER_DESKTOP_MEDIA_QUERY: `(min-width: ${BREAKPOINTS.MD}px)`,
+  /** Primary ledger: grouped cards below md; TanStack table from md up. */
+  TRANSACTIONS_TABLE_MIN_CLASS: "md",
+  /** Import preview: card stack below lg; TanStack table from lg up. */
+  IMPORT_PREVIEW_TABLE_MIN_CLASS: "lg",
+  /** Shell safe-area padding (requires `viewport-fit=cover` in root viewport). */
+  SAFE_AREA_TOP_CLASS: "safe-area-inset-top",
+  SAFE_AREA_BOTTOM_CLASS: "safe-area-inset-bottom",
+  SAFE_AREA_X_CLASS: "safe-area-inset-x",
+  MOBILE_MAIN_PADDING_BOTTOM_CLASS: "pb-mobile-main",
+  FIXED_ABOVE_MOBILE_NAV_CLASS: "fixed-above-mobile-nav",
+  FIXED_ABOVE_MOBILE_NAV_PANEL_CLASS: "fixed-above-mobile-nav-panel",
+} as const;
+
+export const PAGE_LAYOUT = {
+  MAX_WIDTH_CLASS: "max-w-page",
+  SECTION_GAP_CLASS: "space-y-section",
+  /** Standard authenticated screen root — full width within shell gutters */
+  SCREEN_ROOT_CLASS: "mx-auto w-full max-w-page space-y-section",
+  /** Dashboard / content grids from `lg` */
+  GRID_GAP_CLASS: "gap-4 lg:gap-gutter xl:gap-8",
+} as const;
+
+/** Compact theme switch — TopBar icon control stays circular by design */
+export const THEME_TOGGLE = {
+  ICON_BTN_CLASS:
+    "inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-outline-variant/60 bg-card text-brand-deep transition-colors hover:bg-surface-low active:scale-[0.98]",
+  QUICK_PILL_CLASS:
+    "rounded-full border border-outline-variant/60 bg-card px-3 py-1.5 text-xs font-semibold text-brand-deep",
+} as const;
+
+/** Authenticated shell chrome — align TopBar, main, and max-width gutters at xl+ */
+export const SHELL_LAYOUT = {
+  SIDEBAR_WIDTH_CLASS: "w-shell-sidebar",
+  MAIN_OFFSET_CLASS: "md:ml-shell-sidebar",
+  PAGE_PADDING_X_CLASS:
+    "px-margin-mobile md:px-page-x lg:px-page-x-lg xl:px-page-x-xl",
+  CHROME_INNER_CLASS:
+    "mx-auto w-full max-w-page px-margin-mobile md:px-page-x lg:px-page-x-lg xl:px-page-x-xl",
+  TOPBAR_BLOCK_CLASS: "py-shell-y md:py-shell-y-desktop xl:py-shell-y-xl",
+  /** Shell chrome below `md` — BottomNav, hamburger, mobile-only headers */
+  MOBILE_CHROME_ONLY_CLASS: "max-md:block md:hidden",
+  MOBILE_FLEX_CHROME_ONLY_CLASS: "max-md:flex md:hidden",
+  MOBILE_INLINE_FLEX_CHROME_ONLY_CLASS: "hidden max-md:inline-flex",
+  /** Shell chrome from `md` up — sidebar rail + TopBar */
+  DESKTOP_CHROME_ONLY_CLASS: "hidden md:block",
+  DESKTOP_FLEX_CHROME_ONLY_CLASS: "hidden md:flex",
+  MOBILE_SCREEN_HEADER_CLASS:
+    "hidden max-md:flex items-center justify-between gap-3",
+  MOBILE_MENU_BTN_SURFACE_CLASS:
+    "shrink-0 rounded-full bg-surface-low text-brand-deep ring-1 ring-outline-variant/60 hover:bg-surface-high",
+} as const;
+
+/**
+ * Stitch SVG icons (`@components/icons`) — shared sizes & tones for Clarity.
+ * Icons use `fill="currentColor"`; control color via tone classes on the icon or parent.
+ */
+export const ICON_SYSTEM = {
+  SIZE_XS_PX: 16,
+  SIZE_SM_PX: 20,
+  SIZE_MD_PX: 24,
+  SIZE_LG_PX: 28,
+  SIZE_CLASS: {
+    xs: "h-4 w-4",
+    sm: "h-5 w-5",
+    md: "h-6 w-6",
+    lg: "h-7 w-7",
+  },
+  TONE_CLASS: {
+    default: "icon-tone-default",
+    brand: "icon-tone-brand",
+    primary: "icon-tone-primary",
+    inherit: "",
+  },
+  TRANSITION_CLASS: "transition-colors duration-fast ease-standard",
+  INTERACTIVE_BTN_CLASS: "interactive-icon-btn touch-manipulation",
+  NAV_ITEM_CLASS: "interactive-nav-item touch-manipulation",
+  CARD_HOVER_CLASS: "interactive-card",
+  PRESS_CLASS: "interactive-press touch-manipulation",
+  ROW_CLASS: "interactive-row touch-manipulation",
+} as const;
+
+export type IconSystemSize = keyof typeof ICON_SYSTEM.SIZE_CLASS;
+export type IconSystemTone = keyof typeof ICON_SYSTEM.TONE_CLASS;
+
+export const IMPORT_TRIAGE_FILTERS = {
+  ALL: "all",
+  SELECTED: "selected",
+  REVIEW: "review",
+  DUPLICATES: "duplicates",
+} as const;
+
+export const DESIGN_SYSTEM_UI = {
+  EMPTY_TABLE: "No rows to display",
+  LOADING_ROWS: "Loading…",
+  SELECT_ALL_ROWS: "Select all rows",
+  SELECT_ROW: "Select row",
+  SORT_ASC: "Sort ascending",
+  SORT_DESC: "Sort descending",
+  SORT_CLEAR: "Clear sort",
+  PERIOD_MONTH: "Month",
+  PERIOD_YEAR: "Year",
+  PERIOD_RANGE_START: "Start date",
+  PERIOD_RANGE_END: "End date",
+  HOW_AM_I_DOING: "How am I doing this period?",
+  SUMMARY_STRIP: "Period summary",
+  RECENT_ACTIVITY: "Recent activity",
+  DESKTOP_LEDGER: "Ledger",
+  UNTITLED_TRANSACTION: "Untitled",
+  UNCATEGORIZED: "Uncategorized",
+  CONNECTED_STATUS: "Connected",
+  DISCONNECTED_STATUS: "Not connected",
+  CHART_LOADING: "Loading chart…",
+  IMPORT_PANEL_LOADING: "Loading import tools…",
+  GMAIL_PANEL_LOADING: "Loading Gmail sync…",
+  DATE_PICKER_LOADING: "Loading date picker…",
+  TRANSACTION_ROW_ARIA: "{title}, {type}, {amount}",
+  FILTERS_TOGGLE: "Filters",
+  FILTERS_SHOW: "Show category filters",
+  FILTERS_HIDE: "Hide category filters",
+  OPEN_NAV_MENU: "Open navigation menu",
+  CLOSE_NAV_MENU: "Close navigation menu",
+  MORE_NAV: "More",
+  SKIP_TO_MAIN_CONTENT: "Skip to main content",
+  PRIMARY_NAVIGATION: "Primary navigation",
+  MOBILE_NAVIGATION: "Mobile navigation",
+  PLANNING_AND_OBLIGATIONS: "Planning & obligations",
+  SURPLUS_BADGE: "Period surplus",
+  DEFICIT_BADGE: "Period deficit",
+  SAVINGS_RATE_PILL: "{rate}% saved",
+  NO_BUDGET_CONFIGURED_HINT: "Set a monthly budget to track your spending pace against a target.",
+  SET_UP_BUDGET: "Set budget",
+  DENSITY_LABEL: "Row density",
+  DENSITY_COMPACT_LABEL: "Compact",
+  DENSITY_COMFORTABLE_LABEL: "Comfortable",
+  FILTERED_SUMMARY: "{count} shown · Net {net}",
+  SHOW_PASSWORD: "Show password",
+  HIDE_PASSWORD: "Hide password",
+  IMPORT_FILTER_ALL: "All",
+  IMPORT_FILTER_SELECTED: "Selected",
+  IMPORT_FILTER_REVIEW: "Needs review",
+  IMPORT_FILTER_DUPLICATES: "Duplicates",
+  IMPORT_FILTER_ARIA: "Filter staged transactions",
+  IMPORT_FILTER_EMPTY: "No staged transactions match this filter.",
+  IMPORT_SELECTED_SUMMARY: "Selected ({count})",
+  DISMISS_SUMMARY: "Dismiss sync summary",
+  IMPORTED_BADGE: "Imported",
+  NET_BALANCE_EQUATION: "Income minus expenses · {period}",
+  SAFE_TO_SPEND_FORMULA: "Income − spent − bills due − goal pace",
+  SAFE_TO_SPEND_OVERCOMMITTED: "Overcommitted by {amount}",
+  MONTH_PACING: "Day {elapsed} of {total} ({pct}% of month)",
+  CHARTS_PREVIEW_AFTER_FIRST_TX: "Spending trends and category breakdowns appear after your first transaction or import.",
+  GETTING_STARTED_TITLE: "Getting started",
+  GETTING_STARTED_DISMISS: "Dismiss checklist",
+  GETTING_STARTED_STEP_ACCOUNT: "Account ready",
+  GETTING_STARTED_STEP_TRANSACTIONS: "Import or add your first transaction",
+  GETTING_STARTED_STEP_BUDGET: "Set a monthly spending target",
+  GETTING_STARTED_STEP_BILL: "Add an upcoming bill reminder",
+  GETTING_STARTED_CONNECT_GMAIL: "Connect Gmail",
+  GETTING_STARTED_UPLOAD: "Upload statement",
+  GETTING_STARTED_ADD_MANUAL: "Add manually",
+  GETTING_STARTED_SET_BUDGET: "Set budget",
+  GETTING_STARTED_ADD_BILL: "Add bill",
+  ADD_BILL_REMINDER: "Add bill reminder",
+  CREATE_FIRST_BUDGET: "Create first budget",
+  ADD_RECURRING_CTA: "Add recurring",
+  CLOSE_SHEET: "Close",
+  ADD_TRANSACTION_SHORT: "Add",
+} as const;
 
 // Timeout Values (in milliseconds)
 export const TIMEOUTS = {
@@ -1475,6 +1790,9 @@ export const TIMEOUTS = {
 };
 
 // Percentage Thresholds
+/** Quick-deposit chip amounts on Goals cards (INR). */
+export const GOAL_QUICK_DEPOSIT_AMOUNTS = [500, 1_000, 5_000] as const;
+
 export const PERCENTAGE_THRESHOLDS = {
   MAX: 100,
   WARNING: 80,
@@ -1527,6 +1845,21 @@ export const NUMBER_FORMAT = {
   MIN_MONTH: 1,
   MAX_MONTH: 12,
 };
+
+/**
+ * Banking / credit-card statement numeric typography.
+ * CSS: `--font-numeric` + `.font-numeric` / `.tabular-nums` in globals.css.
+ * Tailwind: `font-numeric`. Apply on amounts, balances, totals, %, chart axes, date digits.
+ */
+export const FONT_NUMERIC = {
+  /** CSS custom property name (without `var()`). */
+  CSS_VAR: "--font-numeric",
+  /** Preferred utility class (includes tabular nums via globals.css). */
+  CLASS: "font-numeric",
+  /** Stack string for Recharts / inline style / MUI when classes are unavailable. */
+  STACK:
+    '"IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
+} as const;
 
 // Currency Formatting Options
 export const CURRENCY_FORMAT_OPTIONS = {
@@ -1761,8 +2094,7 @@ export const COLUMN_MAPPING_PATTERNS = {
   TYPE: ["type", "debit/credit", "dr/cr", "cr/dr", "transaction type", "credit/debit"],
 };
 
-export * from "./gmail";
 export * from "./cred";
+export * from "./gmail";
 export * from "./importStream";
-
 export * from "./paymentModeSignals";

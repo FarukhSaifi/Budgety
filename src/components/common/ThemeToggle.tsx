@@ -1,6 +1,6 @@
 "use client";
 
-import { UI_TEXT } from "@constants";
+import { THEME_TOGGLE, UI_TEXT } from "@constants";
 
 import { DarkModeIcon } from "@components/icons";
 import { useTheme } from "@components/providers/ThemeProvider";
@@ -15,6 +15,24 @@ const OPTIONS: { value: ThemePreference; label: string }[] = [
   { value: "system", label: UI_TEXT.THEME_SYSTEM },
 ];
 
+/** Circular day/night control for TopBar — intentionally `rounded-full`, not square IconButton chrome */
+export function ThemeToggleIconButton({ className }: { className?: string }) {
+  const { toggleLightDark, resolved } = useTheme();
+
+  return (
+    <button
+      type="button"
+      onClick={toggleLightDark}
+      className={cn(THEME_TOGGLE.ICON_BTN_CLASS, className)}
+      aria-label={UI_TEXT.TOGGLE_THEME}
+      aria-pressed={resolved === "dark"}
+      title={resolved === "dark" ? UI_TEXT.THEME_LIGHT : UI_TEXT.THEME_DARK}
+    >
+      <DarkModeIcon className="h-5 w-5" aria-hidden />
+    </button>
+  );
+}
+
 export function ThemeToggle({ className }: { className?: string }) {
   const { preference, resolved, setPreference, toggleLightDark } = useTheme();
 
@@ -27,13 +45,15 @@ export function ThemeToggle({ className }: { className?: string }) {
           </span>
           <div>
             <p className="text-sm font-semibold text-brand-deep">{UI_TEXT.APPEARANCE}</p>
-            <p className="text-xs text-gray-400">{resolved === "dark" ? UI_TEXT.THEME_DARK : UI_TEXT.THEME_LIGHT}</p>
+            <p className="text-xs text-on-surface-variant">
+              {resolved === "dark" ? UI_TEXT.THEME_DARK : UI_TEXT.THEME_LIGHT}
+            </p>
           </div>
         </div>
         <button
           type="button"
           onClick={toggleLightDark}
-          className="rounded-full border border-outline-variant/60 bg-card px-3 py-1.5 text-xs font-semibold text-brand-deep"
+          className={THEME_TOGGLE.QUICK_PILL_CLASS}
           aria-label={UI_TEXT.TOGGLE_THEME}
         >
           {resolved === "dark" ? UI_TEXT.THEME_LIGHT : UI_TEXT.THEME_DARK}

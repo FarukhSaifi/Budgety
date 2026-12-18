@@ -1,4 +1,10 @@
-import { CATEGORY_COLORS, DEFAULT_CATEGORY_TAG_COLOR, STITCH_CHART_COLORS } from "@constants";
+import {
+  CATEGORY_COLORS,
+  DEFAULT_CATEGORY_TAG_COLOR,
+  DISPLAY_LIMITS,
+  EXPENSE_CATEGORIES,
+  STITCH_CHART_COLORS,
+} from "@constants";
 
 const CATEGORY_COLOR_LOOKUP = (() => {
   const map = new Map<string, string>();
@@ -61,6 +67,51 @@ function lookupKnownCategoryColor(categoryName: string | null | undefined): stri
  * Prefers CATEGORY_COLORS (case-insensitive). Unknown names use a stable hash into
  * STITCH_CHART_COLORS so the same category always matches across bar + list.
  */
+export interface CategoryChartSlice {
+  name: string;
+  value: number;
+  color: string;
+}
+
+/** Top-N category slices with remainder grouped as {@link EXPENSE_CATEGORIES.OTHER}. */
+export function buildGroupedCategoryChartSlices(
+  byCategory: Record<string, number>,
+  topCount: number = DISPLAY_LIMITS.CHART_TOP_CATEGORY_SLICES,
+): { slices: CategoryChartSlice[]; total: number } {
+  const entries = Object.entries(byCategory)
+    .map(([name, value]) => ({ name, value }))
+    .filter((e) => e.value > 0)
+    .sort((a, b) => b.value - a.value);
+
+  const total = entries.reduce((sum, e) => sum + e.value, 0);
+
+  if (entries.length <= topCount) {
+    return {
+      slices: entries.map((e, i) => ({
+        ...e,
+        color: getCategoryChartColor(e.name, i),
+      })),
+      total,
+    };
+  }
+
+  const top = entries.slice(0, topCount);
+  const otherValue = entries.slice(topCount).reduce((sum, e) => sum + e.value, 0);
+  const otherName = EXPENSE_CATEGORIES.OTHER;
+
+  return {
+    slices: [
+      ...top.map((e, i) => ({ ...e, color: getCategoryChartColor(e.name, i) })),
+      {
+        name: otherName,
+        value: otherValue,
+        color: getCategoryChartColor(otherName, topCount),
+      },
+    ],
+    total,
+  };
+}
+
 export function getCategoryChartColor(categoryName: string | null | undefined, index = 0): string {
   const known = lookupKnownCategoryColor(categoryName);
   if (known) return known;
@@ -91,6 +142,6 @@ export function getCategorySoftStyle(categoryName: string | null | undefined, in
   const hex = getCategoryChartColor(categoryName, index);
   return {
     backgroundColor: hexToRgba(hex, 0.16),
-    color: hex,
+    color: `color-mix(in srgb, ${hex} 55%, var(--color-on-surface))`,
   };
 }

@@ -35,7 +35,7 @@ function dateClass(bill: Bill): string {
   if (resolveBillStatus(bill) === "overdue" && !isBillPaid(bill)) {
     return "text-expense";
   }
-  return "text-gray-500";
+  return "text-on-surface-variant";
 }
 
 export function BillsTimeline({
@@ -49,7 +49,7 @@ export function BillsTimeline({
   return (
     <aside
       className={cn(
-        "hidden h-fit rounded-2xl border border-white/60 bg-white/90 p-5 shadow-card lg:block",
+        "hidden h-fit rounded-2xl border border-white/60 bg-card/90 p-5 shadow-card lg:block",
         className,
       )}
     >
@@ -86,7 +86,7 @@ export function BillsTimeline({
                   <p className="truncate text-sm font-semibold text-brand-deep">
                     {billTitle(bill)}
                   </p>
-                  <p className="text-sm text-gray-500">
+                  <p className="text-sm text-on-surface-variant">
                     {CURRENCY_SYMBOL}
                     {formatCurrency(bill.amount)}
                   </p>

@@ -35,6 +35,12 @@
       "@common/*": [
         "./src/components/common/*"
       ],
+      "@ui": [
+        "./src/components/ui"
+      ],
+      "@ui/*": [
+        "./src/components/ui/*"
+      ],
       "@lib/*": [
         "./src/lib/*"
       ],
@@ -64,12 +70,6 @@
       ],
       "@store": [
         "./src/store"
-      ],
-      "@types": [
-        "./src/types"
-      ],
-      "@types/*": [
-        "./src/types/*"
       ]
     }
   },

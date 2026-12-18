@@ -1,4 +1,4 @@
-import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from "@constants";
+import { CATEGORY_AI, EXPENSE_CATEGORIES, INCOME_CATEGORIES } from "@constants";
 
 import { applyCategorizationRules } from "@utils/applyCategorizationRules";
 import { collectNovelCategories, type CategoryBuckets } from "@utils/categoryNormalize";
@@ -10,8 +10,8 @@ import type { CategorizationRule } from "@/types";
 
 const OTHER_INCOME = INCOME_CATEGORIES.OTHER;
 const OTHER_EXPENSE = EXPENSE_CATEGORIES.OTHER;
-const MAX_UNIQUE_SUGGESTS = 40;
-const CONCURRENCY = 4;
+const MAX_UNIQUE_SUGGESTS = CATEGORY_AI.MAX_UNIQUE_SUGGESTS;
+const CONCURRENCY = CATEGORY_AI.ENRICH_CONCURRENCY;
 
 function isOtherCategory(category: string, type: StagingRow["type"]): boolean {
   const other = type === "income" ? OTHER_INCOME : OTHER_EXPENSE;

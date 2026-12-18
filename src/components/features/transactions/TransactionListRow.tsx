@@ -1,6 +1,8 @@
 "use client";
 
-import { CURRENCY_SYMBOL, UI_TEXT } from "@constants";
+import { createElement, memo } from "react";
+
+import { CURRENCY_SYMBOL, DESIGN_SYSTEM_UI, UI_TEXT } from "@constants";
 
 import { Badge } from "@common";
 
@@ -206,7 +208,7 @@ export interface TransactionListRowProps {
   className?: string;
 }
 
-export function TransactionListRow({
+function TransactionListRowInner({
   transaction,
   formatCurrency,
   onClick,
@@ -216,16 +218,21 @@ export function TransactionListRow({
   const { formatDate } = useDateFormatter();
   const isIncome = transaction.type === "income";
   const title = transaction.title || transaction.description || UI_TEXT.NO_DESCRIPTION;
-  const { Icon, wrap, badge, categoryStyle } = resolveTransactionIconTile(transaction);
+  const iconTile = resolveTransactionIconTile(transaction);
   const dateLabel = formatDate(transaction.date, "monthDay");
   const isRecent = variant === "recent";
+  const amountLabel = `${isIncome ? UI_TEXT.INCOME_SYMBOL : UI_TEXT.EXPENSE_SYMBOL}${CURRENCY_SYMBOL}${formatCurrency(transaction.amount)}`;
+  const rowAria = DESIGN_SYSTEM_UI.TRANSACTION_ROW_ARIA.replace("{title}", title)
+    .replace("{type}", isIncome ? UI_TEXT.INCOME : UI_TEXT.EXPENSE)
+    .replace("{amount}", amountLabel);
 
   return (
     <button
       type="button"
       onClick={onClick}
+      aria-label={rowAria}
       className={cn(
-        "flex w-full items-center gap-3 text-left transition-colors",
+        "flex w-full min-h-11 items-center gap-3 text-left transition-colors",
         isRecent ? "gap-3 px-2 py-3.5 hover:bg-surface-low/50 md:gap-4 md:px-3" : "gap-3 py-3 hover:bg-surface-low/60",
         className,
       )}
@@ -233,12 +240,15 @@ export function TransactionListRow({
       <span
         className={cn(
           "flex shrink-0 items-center justify-center",
-          isRecent ? "h-11 w-11 rounded-xl" : "h-10 w-10 rounded-full",
-          wrap,
+          isRecent ? "h-11 w-11 rounded-xl" : "h-11 w-11 rounded-full",
+          iconTile.wrap,
         )}
-        style={categoryStyle ?? undefined}
+        style={iconTile.categoryStyle ?? undefined}
       >
-        <Icon className="h-5 w-5" style={categoryStyle ? { color: categoryStyle.color } : undefined} />
+        {createElement(iconTile.Icon, {
+          className: "h-5 w-5",
+          style: iconTile.categoryStyle ? { color: iconTile.categoryStyle.color } : undefined,
+        })}
       </span>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-bold text-brand-deep">{title}</p>
@@ -255,11 +265,18 @@ export function TransactionListRow({
             <span
               className={cn(
                 "inline-flex max-w-full truncate rounded-full px-2.5 py-0.5 text-[11px] font-medium",
-                badge,
+                iconTile.badge,
               )}
-              style={categoryStyle ?? undefined}
+              style={iconTile.categoryStyle ?? undefined}
             >
               {transaction.category}
+            </span>
+          ) : null}
+          {(transaction.paymentMode || transaction.mode || "").toLowerCase() === "card" &&
+          transaction.category?.trim().toLowerCase() !== "credit card" ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-primary-main">
+              <CreditCardIcon className="h-3 w-3" aria-hidden />
+              {UI_TEXT.CREDIT_CARD}
             </span>
           ) : null}
         </div>
@@ -275,3 +292,5 @@ export function TransactionListRow({
     </button>
   );
 }
+
+export const TransactionListRow = memo(TransactionListRowInner);

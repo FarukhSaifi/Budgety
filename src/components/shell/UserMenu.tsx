@@ -2,27 +2,41 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { UI_TEXT } from "@constants";
+import { RESPONSIVE, UI_TEXT } from "@constants";
 
-import { LogoutIcon } from "@components/icons";
+import { LogoutIcon, PersonIcon } from "@components/icons";
 
+import { useAppNavigation } from "@hooks/useAppNavigation";
 import { useAppDispatch, useAppSelector } from "@store/hooks";
 import { signOutUser } from "@store/slices/authSlice";
+import { cn } from "@utils/cn";
 import { showSuccess } from "@utils/toast";
 
 export function UserMenu() {
   const dispatch = useAppDispatch();
+  const navigateToTab = useAppNavigation();
   const user = useAppSelector((state) => state.auth.user);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open) return undefined;
     const onClick = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
     document.addEventListener("mousedown", onClick);
-    return () => document.removeEventListener("mousedown", onClick);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onClick);
+      document.removeEventListener("keydown", onKeyDown);
+    };
   }, [open]);
 
   if (!user) return null;
@@ -38,9 +52,15 @@ export function UserMenu() {
   return (
     <div className="relative" ref={ref}>
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full bg-primary-soft text-sm font-semibold text-primary-main"
+        aria-expanded={open}
+        aria-haspopup="menu"
+        className={cn(
+          "inline-flex items-center justify-center overflow-hidden rounded-full bg-primary-soft text-sm font-semibold text-primary-main transition-transform duration-fast ease-standard active:scale-95",
+          RESPONSIVE.TOUCH_TARGET_CLASS,
+        )}
         aria-label={displayName}
       >
         {user.photoURL ? (
@@ -52,15 +72,31 @@ export function UserMenu() {
       </button>
 
       {open && (
-        <div className="absolute right-0 z-1000 mt-2 w-56 overflow-hidden rounded-2xl border border-outline-variant/60 bg-card shadow-elevated">
+        <div
+          role="menu"
+          className="motion-popover-in absolute right-0 z-1000 mt-2 w-56 overflow-hidden rounded-lg border border-outline-variant/60 bg-card shadow-elevated"
+        >
           <div className="border-b border-outline-variant/60 px-4 py-3">
             <p className="truncate text-sm font-semibold text-brand-deep">{displayName}</p>
             {user.email && <p className="truncate text-xs text-on-surface-variant">{user.email}</p>}
           </div>
           <button
             type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              navigateToTab("profile");
+            }}
+            className="flex w-full items-center gap-2 px-4 py-3 text-sm text-brand-deep transition-colors duration-fast ease-standard hover:bg-surface-low"
+          >
+            <PersonIcon className="h-4 w-4" />
+            {UI_TEXT.PROFILE_AND_SETTINGS}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
             onClick={handleSignOut}
-            className="flex w-full items-center gap-2 px-4 py-3 text-sm text-brand-deep transition-colors hover:bg-surface-low"
+            className="flex w-full items-center gap-2 border-t border-outline-variant/60 px-4 py-3 text-sm text-brand-deep transition-colors duration-fast ease-standard hover:bg-surface-low"
           >
             <LogoutIcon className="h-4 w-4" />
             {UI_TEXT.SIGN_OUT}

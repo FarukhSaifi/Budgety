@@ -29,9 +29,9 @@ export function BillsSummaryBar({
         className,
       )}
     >
-      <div className="pointer-events-auto mx-auto flex max-w-lg items-center justify-between gap-3 rounded-2xl border border-white/60 bg-white/95 p-4 shadow-elevated backdrop-blur-md">
+      <div className="pointer-events-auto mx-auto flex max-w-lg items-center justify-between gap-3 rounded-2xl border border-white/60 bg-card/95 p-4 shadow-elevated backdrop-blur-md">
         <div className="min-w-0">
-          <p className="text-[11px] font-medium uppercase tracking-wider text-gray-500">
+          <p className="text-[11px] font-medium uppercase tracking-wider text-on-surface-variant">
             {UI_TEXT.TOTAL_DUE_7_DAYS}
           </p>
           <p className="mt-0.5 text-xl font-bold leading-none text-brand-deep">

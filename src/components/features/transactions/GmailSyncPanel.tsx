@@ -31,6 +31,7 @@ import { useEstimatedProgress } from "@hooks/useEstimatedProgress";
 import { useGmailIntegration } from "@hooks/useGmailIntegration";
 import { useAppSelector } from "@store/hooks";
 import { showError } from "@utils/toast";
+import { gmailOAuthNotConfiguredHint } from "@utils/userFacingMessage";
 
 import type { GmailSyncPanelProps } from "./GmailSyncPanel.types";
 
@@ -216,7 +217,7 @@ export function GmailSyncPanel({ onTransactionsFetched }: GmailSyncPanelProps) {
       {!isConfigured && (
         <div className="mt-3 flex items-center gap-2 rounded-md bg-warning-soft p-2.5 text-xs text-warning">
           <WarningIcon className="h-4 w-4 shrink-0" />
-          <span>{GMAIL_UI_TEXT.OAUTH_NOT_CONFIGURED_HINT}</span>
+          <span>{gmailOAuthNotConfiguredHint()}</span>
         </div>
       )}
 

@@ -4,9 +4,9 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { v4 as uuidv4 } from "uuid";
 
-import { CURRENCY_SYMBOL, NUMBER_FORMAT, UI_TEXT } from "@constants";
+import { CURRENCY_SYMBOL, NUMBER_FORMAT, PAGE_LAYOUT, RESPONSIVE, UI_TEXT } from "@constants";
 
-import { Button, ConfirmDialog, EmptyState, Field, Input, Modal, Select } from "@common";
+import { Button, ConfirmDialog, DialogConfirmPair, EmptyState, Field, Input, Modal, PageHeader, Select } from "@common";
 
 import {
   AccountBalanceIcon,
@@ -97,17 +97,20 @@ function DebtCardMenu({
           e.stopPropagation();
           setOpen((v) => !v);
         }}
-        className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-50 hover:text-gray-600"
+        className={cn(
+          RESPONSIVE.TOUCH_TARGET_CLASS,
+          "inline-flex items-center justify-center rounded-lg text-on-surface-variant transition-colors hover:bg-surface-low hover:text-on-surface",
+        )}
         aria-label={UI_TEXT.MORE_OPTIONS}
         aria-expanded={open}
       >
         <MoreVertIcon className="h-5 w-5" />
       </button>
       {open && (
-        <div className="absolute right-0 z-20 mt-1 w-36 overflow-hidden rounded-xl border border-gray-100 bg-white py-1 shadow-elevated">
+        <div className="absolute right-0 z-20 mt-1 w-36 overflow-hidden rounded-xl border border-outline-variant/60 bg-card py-1 shadow-elevated">
           <button
             type="button"
-            className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-gray-700 hover:bg-surface-low"
+            className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-on-surface hover:bg-surface-low"
             onClick={(e) => {
               e.stopPropagation();
               setOpen(false);
@@ -232,14 +235,15 @@ function DebtModal({ open, onClose, debt }: DebtModalProps) {
       onClose={onClose}
       title={debt ? UI_TEXT.EDIT_DEBT : UI_TEXT.ADD_DEBT}
       footer={
-        <>
-          <Button variant="ghost" onClick={onClose} disabled={submitting}>
-            {UI_TEXT.CANCEL}
-          </Button>
-          <Button type="submit" form="debt-form" loading={submitting}>
-            {UI_TEXT.SAVE}
-          </Button>
-        </>
+        <DialogConfirmPair
+          onCancel={onClose}
+          onConfirm={() => undefined}
+          cancelDisabled={submitting}
+          confirmLabel={UI_TEXT.SAVE}
+          confirmType="submit"
+          confirmForm="debt-form"
+          confirmLoading={submitting}
+        />
       }
     >
       <form id="debt-form" onSubmit={handleSubmit} className="space-y-4">
@@ -354,8 +358,8 @@ function StrategyToggle({
             className={cn(
               "rounded-lg px-3 py-2.5 text-left transition-colors",
               value === s
-                ? "bg-white shadow-card"
-                : "hover:bg-white/50",
+                ? "bg-card shadow-card"
+                : "hover:bg-card/50",
             )}
           >
             <p
@@ -453,7 +457,7 @@ function PayoffCalculator({
         </div>
       </div>
 
-      <div className="rounded-card border border-gray-100 bg-card p-4 shadow-card">
+      <div className="rounded-card border border-outline-variant/60 bg-card p-4 shadow-card">
         <p className="text-sm font-semibold text-brand-deep">{UI_TEXT.STRATEGY_COMPARE_TITLE}</p>
         <p className="mt-0.5 text-xs text-on-surface-variant">{UI_TEXT.STRATEGY_COMPARE_SUBTITLE}</p>
         <div className="mt-3 grid grid-cols-2 gap-3">
@@ -478,7 +482,7 @@ function PayoffCalculator({
                 key={col.key}
                 className={cn(
                   "rounded-xl border p-3",
-                  active ? "border-primary-main/40 bg-primary-soft/30" : "border-gray-100 bg-surface-low/60",
+                  active ? "border-primary-main/40 bg-primary-soft/30" : "border-outline-variant/60 bg-surface-low/60",
                 )}
               >
                 <p className="text-xs font-semibold uppercase tracking-wide text-on-surface-variant">
@@ -498,7 +502,7 @@ function PayoffCalculator({
         </div>
       </div>
 
-      <div className="rounded-card border border-gray-100 bg-card p-4 shadow-card">
+      <div className="rounded-card border border-outline-variant/60 bg-card p-4 shadow-card">
         <p className="mb-3 text-sm font-semibold text-brand-deep">{UI_TEXT.PAYOFF_ORDER}</p>
         <ol className="space-y-2">
           {ordered.map((d, idx) => (
@@ -574,8 +578,27 @@ export function DebtScreen() {
   const sorted = sortDebts(debts, strategy);
 
   return (
-    <div className="mx-auto max-w-lg space-y-5 pb-4 md:max-w-2xl">
-      <header className="flex items-start justify-between gap-3">
+    <div className={cn("mx-auto pb-4", PAGE_LAYOUT.MAX_WIDTH_CLASS, PAGE_LAYOUT.SECTION_GAP_CLASS)}>
+      <PageHeader
+        className="md:hidden"
+        title={UI_TEXT.DEBT_TRACKER}
+        subtitle={UI_TEXT.DEBT_TRACKER_SUBTITLE}
+        trailing={
+          <button
+            type="button"
+            onClick={openAdd}
+            className={cn(
+              RESPONSIVE.TOUCH_TARGET_CLASS,
+              "inline-flex items-center justify-center rounded-full bg-primary-main text-white shadow-sm",
+            )}
+            aria-label={UI_TEXT.ADD_DEBT}
+          >
+            <AddIcon className="h-5 w-5" aria-hidden />
+          </button>
+        }
+      />
+
+      <header className="hidden items-start justify-between gap-3 md:flex">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-brand-deep">
             {UI_TEXT.DEBT_TRACKER}
@@ -625,7 +648,7 @@ export function DebtScreen() {
             return (
               <article
                 key={debt.id}
-                className="rounded-card border border-gray-100 bg-card p-4 shadow-card"
+                className="rounded-card border border-outline-variant/60 bg-card p-4 shadow-card"
               >
                 <div className="mb-3 flex items-start justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-3">
@@ -701,7 +724,7 @@ export function DebtScreen() {
             onClick={openAdd}
             className="flex w-full flex-col items-center justify-center gap-2 rounded-card border-2 border-dashed border-primary-soft bg-surface/60 px-4 py-6 text-primary-main transition-colors hover:border-primary-main/40 hover:bg-primary-soft/30"
           >
-            <span className="flex h-9 w-9 items-center justify-center rounded-full border border-primary-soft bg-white shadow-card">
+            <span className="flex h-9 w-9 items-center justify-center rounded-full border border-primary-soft bg-card shadow-card">
               <AddIcon className="h-4 w-4" />
             </span>
             <span className="text-sm font-semibold">{UI_TEXT.ADD_DEBT}</span>

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-import { UI_TEXT } from "@constants";
+import { DESIGN_SYSTEM_UI, RESPONSIVE, SHELL_LAYOUT, UI_TEXT } from "@constants";
 
 import { isPrimaryNavPathActive } from "@constants/routes";
 
@@ -11,6 +11,7 @@ import { AddIcon } from "@components/icons";
 
 import { cn } from "@utils/cn";
 
+import { useAddTransaction } from "./AddTransactionProvider";
 import { PRIMARY_NAV_ITEMS } from "./navigation";
 
 export interface BottomNavProps {
@@ -19,6 +20,8 @@ export interface BottomNavProps {
 
 export function BottomNav({ onFabClick }: BottomNavProps) {
   const pathname = usePathname();
+  const { openAdd } = useAddTransaction();
+  const handleFab = onFabClick ?? openAdd;
 
   const left = PRIMARY_NAV_ITEMS.slice(0, 2);
   const right = PRIMARY_NAV_ITEMS.slice(2);
@@ -33,7 +36,7 @@ export function BottomNav({ onFabClick }: BottomNavProps) {
         aria-label={item.label}
         aria-current={isActive ? "page" : undefined}
         className={cn(
-          "flex flex-1 flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors",
+          "flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors",
           isActive ? "text-primary-main" : "text-on-surface-variant",
         )}
       >
@@ -44,14 +47,22 @@ export function BottomNav({ onFabClick }: BottomNavProps) {
   };
 
   return (
-    <nav className="glass-nav fixed bottom-0 left-0 right-0 z-1000 border-t border-outline-variant/60 md:hidden safe-area-inset-bottom">
+    <nav
+      aria-label={DESIGN_SYSTEM_UI.MOBILE_NAVIGATION}
+      className={cn(
+        "glass-nav fixed bottom-0 left-0 right-0 z-1000 border-t border-outline-variant/60",
+        SHELL_LAYOUT.MOBILE_CHROME_ONLY_CLASS,
+        RESPONSIVE.SAFE_AREA_BOTTOM_CLASS,
+        RESPONSIVE.SAFE_AREA_X_CLASS,
+      )}
+    >
       <div className="relative flex h-[68px] items-stretch px-1">
         {left.map(renderItem)}
 
         <div className="relative flex w-16 shrink-0 justify-center">
           <button
             type="button"
-            onClick={onFabClick}
+            onClick={handleFab}
             aria-label={UI_TEXT.ADD_TRANSACTION}
             className="absolute -top-5 flex h-14 w-14 items-center justify-center rounded-full bg-primary-light text-white shadow-elevated transition-transform active:scale-95"
           >

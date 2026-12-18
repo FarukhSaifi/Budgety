@@ -67,16 +67,16 @@ export function SubscriptionAlertWidget() {
   if (alerts.length === 0) return null;
 
   return (
-    <section className="rounded-2xl border border-amber-200/80 bg-amber-50/60 p-4 shadow-card md:p-5">
+    <section className="rounded-lg border border-warning/30 bg-warning-soft p-card-pad shadow-card">
       <div className="mb-2 flex items-center gap-2">
-        <NotificationsIcon className="h-5 w-5 text-amber-700" />
-        <h3 className="text-sm font-bold text-amber-900">{UI_TEXT.SUBSCRIPTION_ALERTS}</h3>
+        <NotificationsIcon className="h-5 w-5 text-warning" aria-hidden />
+        <h3 className="text-sm font-bold text-brand-deep">{UI_TEXT.SUBSCRIPTION_ALERTS}</h3>
       </div>
       <ul className="space-y-2">
         {alerts.map((a) => (
           <li key={a.id} className="flex items-center justify-between gap-2 text-sm">
             <span className="truncate font-medium text-brand-deep">{a.title}</span>
-            <span className="shrink-0 text-on-surface-variant">
+            <span className="shrink-0 tabular-nums text-on-surface-variant">
               ₹{formatCurrency(a.amount)} · {a.days === 0 ? "today" : `${a.days}d`}
             </span>
           </li>

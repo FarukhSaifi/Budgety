@@ -57,10 +57,17 @@ export function TransactionCalendar({
 
   const totalDays = daysInMonth(year, month);
   const leadingBlanks = startOfMonthDayOfWeek(year, month);
-  const cells: (number | null)[] = [
-    ...Array.from({ length: leadingBlanks }, () => null),
-    ...Array.from({ length: totalDays }, (_, i) => i + 1),
-  ];
+  const cells = useMemo(() => {
+    const leading = Array.from({ length: leadingBlanks }, (_, slot) => ({
+      key: `pad-${year}-${month}-${slot}`,
+      day: null as number | null,
+    }));
+    const days = Array.from({ length: totalDays }, (_, i) => ({
+      key: `day-${year}-${month}-${i + 1}`,
+      day: i + 1,
+    }));
+    return [...leading, ...days];
+  }, [leadingBlanks, month, totalDays, year]);
 
   const shiftMonth = (delta: number) => {
     const next = shiftMonthYear(month, year, delta);
@@ -126,9 +133,9 @@ export function TransactionCalendar({
         </div>
 
         <div className="grid grid-cols-7 gap-0.5 sm:gap-1">
-          {cells.map((day, idx) => {
+          {cells.map(({ key, day }) => {
             if (day === null) {
-              return <div key={`blank-${idx}`} className="min-h-14 rounded-md sm:min-h-16 sm:rounded-lg" />;
+              return <div key={key} className="min-h-14 rounded-md sm:min-h-16 sm:rounded-lg" />;
             }
             const items = byDay.get(day) ?? [];
             const dayTotal = items.reduce((sum, t) => sum + (t.type === "income" ? t.amount : -t.amount), 0);
@@ -140,7 +147,7 @@ export function TransactionCalendar({
 
             return (
               <button
-                key={day}
+                key={key}
                 type="button"
                 onClick={() => setSelectedDay(day)}
                 className={cn(

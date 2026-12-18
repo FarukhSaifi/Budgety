@@ -239,8 +239,8 @@ export type NavTab =
   | "rules"
   | "admin";
 
-/** Transaction list filter pills (Transfer is UI-only; maps to transfer payment modes). */
-export type TransactionFilter = "all" | "income" | "expense" | "transfer";
+/** Transaction list filter pills (Transfer & Card are UI-only; map to payment modes). */
+export type TransactionFilter = "all" | "income" | "expense" | "transfer" | "card";
 
 /** Analytics segmented control (includes former Reports screen). */
 export type AnalyticsTab = "overview" | "income" | "outcome" | "budget" | "reports";

@@ -1,4 +1,4 @@
-import type { Transaction } from "@types";
+import type { Transaction } from "@/types";
 
 /** Pre-normalized searchable fields for one transaction. */
 export interface SearchCorpusEntry {
@@ -11,7 +11,9 @@ function normalizeAmountTokens(amount: number | null | undefined): string {
   const raw = String(amount ?? 0);
   const noGrouping = raw.replace(/[₹,\s]/g, "");
   const asFixed = Number.isFinite(Number(amount))
-    ? Number(amount).toFixed(2).replace(/\.?0+$/, "")
+    ? Number(amount)
+        .toFixed(2)
+        .replace(/\.?0+$/, "")
     : noGrouping;
   return `${raw} ${noGrouping} ${asFixed}`.toLowerCase();
 }
@@ -22,11 +24,12 @@ export function buildSearchCorpus(transactions: Transaction[]): SearchCorpusEntr
     const title = (transaction.title || transaction.description || "").toLowerCase();
     const category = (transaction.category || "").toLowerCase();
     const mode = (transaction.paymentMode || transaction.mode || "").toLowerCase();
+    const modeAliases = mode === "card" ? `${mode} credit card` : mode;
     const date = String(transaction.date ?? "").toLowerCase();
     const amount = normalizeAmountTokens(transaction.amount);
     return {
       id: transaction.id,
-      haystack: `${title} ${category} ${mode} ${date} ${amount}`,
+      haystack: `${title} ${category} ${modeAliases} ${date} ${amount}`,
     };
   });
 }

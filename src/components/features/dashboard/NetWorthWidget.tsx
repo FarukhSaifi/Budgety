@@ -6,7 +6,16 @@ import { v4 as uuidv4 } from "uuid";
 
 import { CURRENCY_SYMBOL, NUMBER_FORMAT, UI_TEXT } from "@constants";
 
-import { Button, ConfirmDialog, Field, Input, Modal, Select } from "@common";
+import {
+  ConfirmDialog,
+  DialogActions,
+  DialogConfirmPair,
+  DialogPrimaryButton,
+  Field,
+  Input,
+  Modal,
+  Select,
+} from "@common";
 
 import { AccountBalanceIcon, AddIcon, CreditCardIcon, DeleteIcon, EditIcon } from "@components/icons";
 
@@ -95,14 +104,15 @@ function AssetFormModal({ open, onClose, item }: { open: boolean; onClose: () =>
       onClose={onClose}
       title={item ? UI_TEXT.NET_WORTH_EDIT : UI_TEXT.NET_WORTH_ADD}
       footer={
-        <>
-          <Button variant="ghost" onClick={onClose} disabled={submitting}>
-            {UI_TEXT.CANCEL}
-          </Button>
-          <Button type="submit" form="net-worth-form" loading={submitting}>
-            {UI_TEXT.SAVE}
-          </Button>
-        </>
+        <DialogConfirmPair
+          onCancel={onClose}
+          onConfirm={() => undefined}
+          cancelDisabled={submitting}
+          confirmLabel={UI_TEXT.SAVE}
+          confirmType="submit"
+          confirmForm="net-worth-form"
+          confirmLoading={submitting}
+        />
       }
     >
       <form id="net-worth-form" onSubmit={handleSubmit} className="space-y-4">
@@ -164,17 +174,17 @@ export function NetWorthManageModal({ open, onClose }: NetWorthManageModalProps)
         onClose={onClose}
         title={UI_TEXT.NET_WORTH_MANAGE}
         footer={
-          <Button
-            variant="primary"
-            size="sm"
-            leftIcon={<AddIcon className="h-4 w-4" />}
-            onClick={() => {
-              setEditing(null);
-              setFormOpen(true);
-            }}
-          >
-            {UI_TEXT.NET_WORTH_ADD}
-          </Button>
+          <DialogActions>
+            <DialogPrimaryButton
+              leftIcon={<AddIcon className="h-4 w-4" />}
+              onClick={() => {
+                setEditing(null);
+                setFormOpen(true);
+              }}
+            >
+              {UI_TEXT.NET_WORTH_ADD}
+            </DialogPrimaryButton>
+          </DialogActions>
         }
       >
         <p className="mb-3 text-sm text-on-surface-variant">
@@ -188,11 +198,11 @@ export function NetWorthManageModal({ open, onClose }: NetWorthManageModalProps)
             {items.map((item) => (
               <li
                 key={item.id}
-                className="flex items-center justify-between gap-2 rounded-xl border border-gray-100 px-3 py-2.5"
+                className="flex items-center justify-between gap-2 rounded-xl border border-outline-variant/60 px-3 py-2.5"
               >
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-brand-deep">{item.name}</p>
-                  <p className="text-xs text-on-surface-variant">
+                  <p className="text-xs tabular-nums text-on-surface-variant">
                     {KIND_OPTIONS.find((k) => k.value === item.kind)?.label ?? item.kind} · {CURRENCY_SYMBOL}
                     {formatCurrency(item.balance)}
                   </p>
@@ -200,7 +210,7 @@ export function NetWorthManageModal({ open, onClose }: NetWorthManageModalProps)
                 <div className="flex shrink-0 gap-1">
                   <button
                     type="button"
-                    className="rounded-lg p-1.5 text-on-surface-variant hover:bg-surface-low"
+                    className="rounded-lg p-1.5 text-on-surface-variant transition-colors duration-fast ease-standard hover:bg-surface-low"
                     aria-label={UI_TEXT.EDIT}
                     onClick={() => {
                       setEditing(item);
@@ -211,7 +221,7 @@ export function NetWorthManageModal({ open, onClose }: NetWorthManageModalProps)
                   </button>
                   <button
                     type="button"
-                    className="rounded-lg p-1.5 text-expense hover:bg-red-50"
+                    className="rounded-lg p-1.5 text-expense transition-colors duration-fast ease-standard hover:bg-expense-soft"
                     aria-label={UI_TEXT.DELETE}
                     onClick={() => setPendingDelete(item)}
                   >
@@ -250,31 +260,35 @@ export function NetWorthWidget({ assets, debt, onManage }: NetWorthWidgetProps) 
   const netWorth = assets - debt;
 
   return (
-    <section className="rounded-2xl border border-gray-100/80 bg-white p-4 shadow-card md:p-5">
+    <section className="rounded-lg border border-outline-variant/60 bg-card p-card-pad shadow-card">
       <div className="flex items-start justify-between gap-2">
-        <h3 className="text-sm font-semibold text-on-surface-variant">{UI_TEXT.NET_WORTH}</h3>
+        <h3 className="text-label text-on-surface-variant">{UI_TEXT.NET_WORTH}</h3>
         {onManage && (
-          <button type="button" onClick={onManage} className="text-xs font-semibold text-primary-main hover:underline">
+          <button
+            type="button"
+            onClick={onManage}
+            className="text-xs font-semibold text-primary-main transition-colors duration-fast ease-standard hover:underline"
+          >
             {UI_TEXT.NET_WORTH_MANAGE}
           </button>
         )}
       </div>
-      <p className={`mt-1 text-2xl font-bold tracking-tight ${netWorth >= 0 ? "text-income" : "text-expense"}`}>
-        ₹{formatCurrency(netWorth)}
+      <p className={`mt-1.5 text-2xl font-bold tracking-tight tabular-nums ${netWorth >= 0 ? "text-income" : "text-expense"}`}>
+        {netWorth < 0 ? UI_TEXT.EXPENSE_SYMBOL : ""}₹{formatCurrency(Math.abs(netWorth))}
       </p>
       <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
-        <div className="flex items-center gap-2 rounded-xl bg-income-soft/50 px-3 py-2">
-          <AccountBalanceIcon className="h-4 w-4 text-income" />
-          <div>
+        <div className="flex items-center gap-2 rounded-md bg-income-soft/60 px-3 py-2">
+          <AccountBalanceIcon className="h-4 w-4 shrink-0 text-income" aria-hidden />
+          <div className="min-w-0">
             <p className="text-on-surface-variant">{UI_TEXT.NET_WORTH_ASSETS}</p>
-            <p className="font-semibold text-brand-deep">₹{formatCurrency(assets)}</p>
+            <p className="truncate font-semibold tabular-nums text-brand-deep">₹{formatCurrency(assets)}</p>
           </div>
         </div>
-        <div className="flex items-center gap-2 rounded-xl bg-expense-soft/50 px-3 py-2">
-          <CreditCardIcon className="h-4 w-4 text-expense" />
-          <div>
+        <div className="flex items-center gap-2 rounded-md bg-expense-soft/60 px-3 py-2">
+          <CreditCardIcon className="h-4 w-4 shrink-0 text-expense" aria-hidden />
+          <div className="min-w-0">
             <p className="text-on-surface-variant">{UI_TEXT.NET_WORTH_DEBT}</p>
-            <p className="font-semibold text-brand-deep">₹{formatCurrency(debt)}</p>
+            <p className="truncate font-semibold tabular-nums text-brand-deep">₹{formatCurrency(debt)}</p>
           </div>
         </div>
       </div>

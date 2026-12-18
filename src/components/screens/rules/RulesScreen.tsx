@@ -4,9 +4,21 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { v4 as uuidv4 } from "uuid";
 
-import { PRIMARY_PAYMENT_MODES, UI_TEXT } from "@constants";
+import { PAGE_LAYOUT, PRIMARY_PAYMENT_MODES, RESPONSIVE, UI_TEXT } from "@constants";
 
-import { Badge, Button, CategoryPicker, ConfirmDialog, EmptyState, Field, Input, Modal, Select } from "@common";
+import {
+  Badge,
+  Button,
+  CategoryPicker,
+  ConfirmDialog,
+  DialogConfirmPair,
+  EmptyState,
+  Field,
+  Input,
+  Modal,
+  PageHeader,
+  Select,
+} from "@common";
 
 import { AddIcon, AutoAwesomeIcon, DeleteIcon, EditIcon, MoreVertIcon, PlayArrowIcon, TuneIcon } from "@components/icons";
 
@@ -67,17 +79,17 @@ function RuleCardMenu({ onEdit, onDelete }: { onEdit: () => void; onDelete: () =
           e.stopPropagation();
           setOpen((v) => !v);
         }}
-        className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-50 hover:text-gray-600"
+        className="rounded-lg p-1.5 text-on-surface-variant hover:bg-surface-low hover:text-on-surface-variant"
         aria-label={UI_TEXT.MORE_OPTIONS}
         aria-expanded={open}
       >
         <MoreVertIcon className="h-5 w-5" />
       </button>
       {open && (
-        <div className="absolute right-0 z-20 mt-1 w-36 overflow-hidden rounded-xl border border-gray-100 bg-white py-1 shadow-elevated">
+        <div className="absolute right-0 z-20 mt-1 w-36 overflow-hidden rounded-xl border border-outline-variant/60 bg-card py-1 shadow-elevated">
           <button
             type="button"
-            className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-gray-700 hover:bg-surface-low"
+            className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-on-surface hover:bg-surface-low"
             onClick={(e) => {
               e.stopPropagation();
               setOpen(false);
@@ -200,14 +212,15 @@ function RuleModal({ open, onClose, rule }: RuleModalProps) {
       onClose={onClose}
       title={rule ? UI_TEXT.EDIT_RULE : UI_TEXT.ADD_RULE}
       footer={
-        <>
-          <Button variant="ghost" onClick={onClose} disabled={submitting}>
-            {UI_TEXT.CANCEL}
-          </Button>
-          <Button type="submit" form="rule-form" loading={submitting}>
-            {UI_TEXT.SAVE}
-          </Button>
-        </>
+        <DialogConfirmPair
+          onCancel={onClose}
+          onConfirm={() => undefined}
+          cancelDisabled={submitting}
+          confirmLabel={UI_TEXT.SAVE}
+          confirmType="submit"
+          confirmForm="rule-form"
+          confirmLoading={submitting}
+        />
       }
     >
       <form id="rule-form" onSubmit={handleSubmit} className="space-y-4">
@@ -296,7 +309,7 @@ function RuleModal({ open, onClose, rule }: RuleModalProps) {
             >
               <span
                 className={cn(
-                  "inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform",
+                  "inline-block h-4 w-4 transform rounded-full bg-card shadow transition-transform",
                   isActive ? "translate-x-6" : "translate-x-1",
                 )}
               />
@@ -392,8 +405,27 @@ export function RulesScreen() {
   };
 
   return (
-    <div className="mx-auto max-w-lg space-y-5 pb-4 md:max-w-2xl">
-      <header className="flex items-start justify-between gap-3">
+    <div className={cn("mx-auto pb-4", PAGE_LAYOUT.MAX_WIDTH_CLASS, PAGE_LAYOUT.SECTION_GAP_CLASS)}>
+      <PageHeader
+        className="md:hidden"
+        title={UI_TEXT.RULES_TITLE}
+        subtitle={UI_TEXT.RULES_SUBTITLE}
+        trailing={
+          <button
+            type="button"
+            onClick={openAdd}
+            className={cn(
+              RESPONSIVE.TOUCH_TARGET_CLASS,
+              "inline-flex items-center justify-center rounded-full bg-primary-main text-white shadow-sm",
+            )}
+            aria-label={UI_TEXT.ADD_RULE}
+          >
+            <AddIcon className="h-5 w-5" aria-hidden />
+          </button>
+        }
+      />
+
+      <header className="hidden items-start justify-between gap-3 md:flex">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-brand-deep">{UI_TEXT.RULES_TITLE}</h1>
           <p className="mt-1 text-sm text-on-surface-variant">{UI_TEXT.RULES_SUBTITLE}</p>
@@ -461,7 +493,7 @@ export function RulesScreen() {
             onClick={openAdd}
             className="flex w-full flex-col items-center justify-center gap-2 rounded-card border-2 border-dashed border-primary-soft bg-surface/60 px-4 py-6 text-primary-main transition-colors hover:border-primary-main/40 hover:bg-primary-soft/30"
           >
-            <span className="flex h-9 w-9 items-center justify-center rounded-full border border-primary-soft bg-white shadow-card">
+            <span className="flex h-9 w-9 items-center justify-center rounded-full border border-primary-soft bg-card shadow-card">
               <AddIcon className="h-4 w-4" />
             </span>
             <span className="text-sm font-semibold">{UI_TEXT.ADD_RULE}</span>
@@ -515,7 +547,7 @@ function RuleCard({
     <article
       className={cn(
         "rounded-card border bg-card p-4 shadow-card",
-        rule.isActive ? "border-gray-100" : "border-outline-variant/30 opacity-60",
+        rule.isActive ? "border-outline-variant/60" : "border-outline-variant/30 opacity-60",
       )}
     >
       <div className="mb-2 flex items-start justify-between gap-2">

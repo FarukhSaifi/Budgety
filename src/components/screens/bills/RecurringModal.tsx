@@ -12,7 +12,9 @@ import {
   UI_TEXT,
 } from "@constants";
 
-import { Button, CategoryPicker, Field, Input, Modal, Select } from "@common";
+import { CategoryPicker, DialogConfirmPair, Field, Input, Modal, Select } from "@common";
+
+import { BudgetyDatePicker } from "@ui";
 
 import { toStorageDate } from "@hooks/useDateFormatter";
 import { useResetOnOpen } from "@hooks/useResetOnOpen";
@@ -41,7 +43,7 @@ export function RecurringModal({ open, onClose, recurring }: RecurringModalProps
   const [category, setCategory] = useState("");
   const [amount, setAmount] = useState("");
   const [recurrence, setRecurrence] = useState<RecurrenceType>("monthly");
-  const [startDate, setStartDate] = useState(todayInput());
+  const [startDate, setStartDate] = useState(() => todayInput());
   const [endDate, setEndDate] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -117,18 +119,19 @@ export function RecurringModal({ open, onClose, recurring }: RecurringModalProps
       onClose={onClose}
       title={recurring ? UI_TEXT.EDIT : UI_TEXT.ADD_RECURRING_TRANSACTION_TITLE}
       footer={
-        <>
-          <Button variant="ghost" onClick={onClose} disabled={submitting}>
-            {UI_TEXT.CANCEL}
-          </Button>
-          <Button type="submit" form="recurring-form" loading={submitting}>
-            {UI_TEXT.SAVE}
-          </Button>
-        </>
+        <DialogConfirmPair
+          onCancel={onClose}
+          onConfirm={() => undefined}
+          cancelDisabled={submitting}
+          confirmLabel={UI_TEXT.SAVE}
+          confirmType="submit"
+          confirmForm="recurring-form"
+          confirmLoading={submitting}
+        />
       }
     >
       <form id="recurring-form" onSubmit={handleSubmit} className="space-y-4">
-        <div className="grid grid-cols-2 gap-2 rounded-xl bg-gray-100 p-1">
+        <div className="grid grid-cols-2 gap-2 rounded-xl bg-surface-low p-1">
           {(
             [
               [TRANSACTION_TYPES.EXPENSE, UI_TEXT.EXPENSE],
@@ -144,7 +147,7 @@ export function RecurringModal({ open, onClose, recurring }: RecurringModalProps
               }}
               className={
                 "rounded-lg py-2 text-sm font-medium transition-colors " +
-                (type === value ? "bg-white text-primary-main shadow-sm" : "text-gray-500")
+                (type === value ? "bg-card text-primary-main shadow-sm" : "text-on-surface-variant")
               }
             >
               {label}
@@ -188,10 +191,20 @@ export function RecurringModal({ open, onClose, recurring }: RecurringModalProps
         </Field>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label={UI_TEXT.START_DATE} required>
-            <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+            <BudgetyDatePicker
+              value={startDate}
+              onChange={(next) => setStartDate(next ?? "")}
+              views={["year", "month", "day"]}
+              slotProps={{ textField: { size: "small", fullWidth: true } }}
+            />
           </Field>
           <Field label={UI_TEXT.END_DATE_OPTIONAL}>
-            <Input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+            <BudgetyDatePicker
+              value={endDate || null}
+              onChange={(next) => setEndDate(next ?? "")}
+              views={["year", "month", "day"]}
+              slotProps={{ textField: { size: "small", fullWidth: true } }}
+            />
           </Field>
         </div>
       </form>

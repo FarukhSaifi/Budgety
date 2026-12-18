@@ -201,7 +201,12 @@ export function recomputeTotalBatches(job: ImportStreamJob, batchSize = job.batc
  * Selected rows → pending; deselected → skipped (explicit, never silent).
  * Invalid selected rows → failed with reason (flagged, not dropped).
  */
-export function createImportStreamJob(userId: string, staging: StagingRow[]): ImportStreamJob {
+export function createImportStreamJob(
+  userId: string,
+  staging: StagingRow[],
+  options?: { hardDuplicateKeys?: ReadonlySet<string> },
+): ImportStreamJob {
+  const hardDuplicateKeys = options?.hardDuplicateKeys;
   const fileMap = new Map<string, ImportStreamFileEntry>();
   const rows: ImportStreamRowPayload[] = [];
   const records: Record<string, ImportStreamRecordState> = {};
@@ -235,6 +240,16 @@ export function createImportStreamJob(userId: string, staging: StagingRow[]): Im
     }
 
     rows.push(payload);
+    // Exact ledger / in-batch duplicates are never imported, even if re-selected in Review.
+    if (hardDuplicateKeys?.has(row.key)) {
+      records[row.key] = {
+        status: IMPORT_RECORD_STATUS.SKIPPED,
+        sourceFileId: source.id,
+        label: truncateLabel(payload.title),
+        reason: IMPORT_SKIP_REASONS.DUPLICATE,
+      };
+      continue;
+    }
     if (row.selected) {
       selectedKeys.push(row.key);
       records[row.key] = {

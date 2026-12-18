@@ -20,6 +20,7 @@ import {
 import { resolveCategoryName } from "@utils/categoryNormalize";
 import { nowISO } from "@utils/dateUtils";
 import type { DuplicateCheckable } from "@utils/duplicateDetection";
+import { resolvePaymentMode } from "@utils/paymentModeInference";
 import {
   applyKnownUpiPayeeCategory,
   categorizeTransaction,
@@ -157,12 +158,15 @@ export function prepareRowForDuplicateCheck(
         ? String(row.date).slice(0, 10)
         : toStorageDate(String(row.date));
     if (!date) return null;
+    const staging = row as StagingRow;
     return {
       date,
       description:
-        "title" in row ? String((row as StagingRow).title) : String((row as DuplicateCheckable).description ?? ""),
+        "title" in row ? String(staging.title) : String((row as DuplicateCheckable).description ?? ""),
       amount: Number(amount.toFixed(2)),
       type: row.type as TransactionType,
+      sourceMessageId: staging.sourceMessageId ?? (row as DuplicateCheckable).sourceMessageId,
+      sourceAttachmentId: staging.sourceAttachmentId ?? (row as DuplicateCheckable).sourceAttachmentId,
     };
   }
 
@@ -206,13 +210,11 @@ export function parsedToStaging(rows: ParsedStatementTransaction[]): StagingRow[
     }
     category = applyKnownUpiPayeeCategory(title, type, category);
 
-    let paymentMode = row.paymentMode || (TX_MODES.OTHER as PaymentMode);
-    if (!paymentMode || paymentMode === TX_MODES.OTHER) {
-      const detected = detectTransactionMode(title);
-      if (detected && detected !== TX_MODES.OTHER) {
-        paymentMode = detected as PaymentMode;
-      }
-    }
+    const paymentMode = resolvePaymentMode(
+      row.paymentMode ?? row.mode,
+      title,
+      row.description,
+    );
 
     const possibleAiDuplicate = Boolean(row.possibleAiDuplicate);
 
@@ -229,6 +231,12 @@ export function parsedToStaging(rows: ParsedStatementTransaction[]): StagingRow[
       possibleAiDuplicate: possibleAiDuplicate || undefined,
       aiDuplicateReason: row.aiDuplicateReason,
       aiDuplicatePeerKey: row.aiDuplicatePeerKey,
+      sourceMessageId: row.sourceMessageId,
+      sourceAttachmentId: row.sourceAttachmentId,
+      sourceFileId: row.sourceMessageId
+        ? `gmail:${row.sourceMessageId}${row.sourceAttachmentId ? `:${row.sourceAttachmentId}` : ""}`
+        : undefined,
+      sourceFileName: row.sourceMessageId ? "Gmail" : undefined,
     };
   });
 

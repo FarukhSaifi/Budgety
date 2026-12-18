@@ -28,20 +28,124 @@ export interface GeminiGenerateOptions {
   /** Deduplication key; defaults to prompt hash-ish prefix. */
   dedupeKey?: string;
   timeoutMs?: number;
+  /** Primary model override (defaults to STATEMENT_IMPORT.GEMINI_MODEL). */
   model?: string;
+  /** Fallback models after primary (defaults to STATEMENT_IMPORT.GEMINI_MODEL_FALLBACKS). */
+  modelFallbacks?: readonly string[];
   /** When true, ask Gemini for JSON mime type. */
   json?: boolean;
+  /** Disable model rotation (single model only). */
+  disableFallbacks?: boolean;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isRetryableGeminiStatus(status: number): boolean {
+  return (STATEMENT_IMPORT.AI_RETRYABLE_HTTP_STATUSES as readonly number[]).includes(status);
+}
+
+/** Exported for unit tests — builds ordered model list without duplicates. */
+export function resolveGeminiModelChain(primary?: string, fallbacks?: readonly string[]): string[] {
+  const head = (primary ?? STATEMENT_IMPORT.GEMINI_MODEL).trim();
+  const rest = (fallbacks ?? (STATEMENT_IMPORT.GEMINI_MODEL_FALLBACKS as readonly string[])).filter(
+    (m) => m && m !== head,
+  );
+  return [head, ...rest];
+}
+
+function throwForGeminiHttpStatus(status: number): never {
+  if (status === 429) {
+    throw new Error(ERROR_MESSAGES.AI_RATE_LIMITED);
+  }
+  if (status === 503) {
+    throw new Error(ERROR_MESSAGES.AI_UNAVAILABLE);
+  }
+  throw new Error(ERROR_MESSAGES.AI_PARSE_FAILED.replace("{message}", `HTTP ${status}`));
+}
+
+type AttemptResult = { ok: true; value: GeminiJsonResult } | { ok: false; status: number; rotateModel: boolean };
+
+async function attemptGeminiOnce(
+  model: string,
+  apiKey: string,
+  options: GeminiGenerateOptions,
+  signal: AbortSignal,
+): Promise<AttemptResult> {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+  const body: Record<string, unknown> = {
+    contents: [{ role: "user", parts: [{ text: options.prompt }] }],
+    generationConfig: {
+      temperature: options.temperature ?? 0.2,
+      ...(options.json !== false ? { responseMimeType: "application/json" } : {}),
+    },
+  };
+  if (options.systemInstruction) {
+    body.systemInstruction = {
+      parts: [{ text: options.systemInstruction }],
+    };
+  }
+
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": apiKey,
+    },
+    body: JSON.stringify(body),
+    signal,
+  });
+
+  if (!response.ok) {
+    await response.text().catch(() => undefined);
+    return {
+      ok: false,
+      status: response.status,
+      rotateModel: response.status === 429 || response.status === 404 || !isRetryableGeminiStatus(response.status),
+    };
+  }
+
+  const data = (await response.json()) as {
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+  };
+  const content = data.candidates?.[0]?.content?.parts
+    ?.map((p) => p.text ?? "")
+    .join("")
+    .trim();
+
+  if (!content) {
+    throw new Error(ERROR_MESSAGES.AI_PARSE_EMPTY_RESPONSE);
+  }
+
+  if (options.json === false) {
+    return { ok: true, value: content };
+  }
+
+  try {
+    return { ok: true, value: JSON.parse(content) as GeminiJsonResult };
+  } catch {
+    const start = content.indexOf("{");
+    const end = content.lastIndexOf("}");
+    if (start >= 0 && end > start) {
+      return { ok: true, value: JSON.parse(content.slice(start, end + 1)) as GeminiJsonResult };
+    }
+    throw new Error(ERROR_MESSAGES.AI_PARSE_INVALID_JSON);
+  }
 }
 
 /**
- * Shared Gemini generateContent client with timeout + in-flight dedupe.
+ * Shared Gemini generateContent client with timeout, in-flight dedupe,
+ * retries on 503, and model rotation on 429/404.
  * Server-only.
  */
 export async function generateGeminiJson(options: GeminiGenerateOptions): Promise<GeminiJsonResult> {
   const apiKey = getGeminiApiKey();
-  const model = options.model ?? STATEMENT_IMPORT.GEMINI_MODEL;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const dedupeKey = options.dedupeKey ?? `gemini:${model}:${options.prompt.slice(0, 240)}`;
+  const models = options.disableFallbacks
+    ? [options.model ?? STATEMENT_IMPORT.GEMINI_MODEL]
+    : resolveGeminiModelChain(options.model, options.modelFallbacks);
+  const dedupeKey = options.dedupeKey ?? `gemini:${models[0]}:${options.prompt.slice(0, 240)}`;
 
   const existing = inflight.get(dedupeKey);
   if (existing) return existing;
@@ -49,69 +153,29 @@ export async function generateGeminiJson(options: GeminiGenerateOptions): Promis
   const job = (async () => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let lastStatus = 0;
     try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-      const body: Record<string, unknown> = {
-        contents: [{ role: "user", parts: [{ text: options.prompt }] }],
-        generationConfig: {
-          temperature: options.temperature ?? 0.2,
-          ...(options.json !== false ? { responseMimeType: "application/json" } : {}),
-        },
-      };
-      if (options.systemInstruction) {
-        body.systemInstruction = {
-          parts: [{ text: options.systemInstruction }],
-        };
-      }
-
-      const response = await fetch(url, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": apiKey,
-        },
-        body: JSON.stringify(body),
-        signal: controller.signal,
-      });
-
-      if (!response.ok) {
-        // Status only — never forward provider response bodies to callers/clients.
-        throw new Error(
-          ERROR_MESSAGES.AI_PARSE_FAILED.replace("{message}", `HTTP ${response.status}`),
-        );
-      }
-
-      const data = (await response.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-      };
-      const content = data.candidates?.[0]?.content?.parts
-        ?.map((p) => p.text ?? "")
-        .join("")
-        .trim();
-
-      if (!content) {
-        throw new Error(ERROR_MESSAGES.AI_PARSE_EMPTY_RESPONSE);
-      }
-
-      if (options.json === false) {
-        return content;
-      }
-
-      try {
-        return JSON.parse(content) as GeminiJsonResult;
-      } catch {
-        const start = content.indexOf("{");
-        const end = content.lastIndexOf("}");
-        if (start >= 0 && end > start) {
-          return JSON.parse(content.slice(start, end + 1)) as GeminiJsonResult;
+      for (const model of models) {
+        const maxAttempts = STATEMENT_IMPORT.AI_RETRY_MAX_ATTEMPTS;
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+          try {
+            const result = await attemptGeminiOnce(model, apiKey, options, controller.signal);
+            if (result.ok) return result.value;
+            lastStatus = result.status;
+            if (result.rotateModel) break;
+            if (attempt >= maxAttempts) break;
+            const delay =
+              STATEMENT_IMPORT.AI_RETRY_BASE_DELAY_MS * 2 ** (attempt - 1) + Math.floor(Math.random() * 200);
+            await sleep(delay);
+          } catch (err) {
+            if (err instanceof Error && err.name === "AbortError") {
+              throw new Error("AI_REQUEST_TIMEOUT", { cause: err });
+            }
+            throw err;
+          }
         }
-        throw new Error(ERROR_MESSAGES.AI_PARSE_INVALID_JSON);
       }
-    } catch (err) {
-      if (err instanceof Error && err.name === "AbortError") {
-        throw new Error("AI_REQUEST_TIMEOUT", { cause: err });
-      }
-      throw err;
+      throwForGeminiHttpStatus(lastStatus || 500);
     } finally {
       clearTimeout(timer);
       inflight.delete(dedupeKey);
@@ -156,4 +220,9 @@ export function dedupeAsync<T>(key: string, factory: () => Promise<T>): Promise<
   });
   inflight.set(key, job as Promise<GeminiJsonResult>);
   return job;
+}
+
+/** Test helper: clear in-flight map between tests. */
+export function __resetGeminiInflightForTests(): void {
+  inflight.clear();
 }

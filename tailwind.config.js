@@ -12,6 +12,7 @@ export default {
           dark: "var(--color-primary-dark)",
           soft: "var(--color-primary-soft)",
           muted: "var(--color-primary-muted)",
+          on: "var(--color-on-primary)",
         },
         brand: {
           DEFAULT: "var(--color-primary)",
@@ -43,21 +44,65 @@ export default {
           soft: "var(--color-expense-soft)",
         },
         tertiary: "var(--color-tertiary)",
+        success: {
+          DEFAULT: "var(--color-success)",
+          soft: "var(--color-success-soft)",
+        },
+        warning: {
+          DEFAULT: "var(--color-warning)",
+          soft: "var(--color-warning-soft)",
+        },
+        error: {
+          DEFAULT: "var(--color-error)",
+          soft: "var(--color-error-soft)",
+        },
+        info: {
+          DEFAULT: "var(--color-info)",
+          soft: "var(--color-info-soft)",
+        },
       },
       fontFamily: {
-        sans: ['"Geist"', "ui-sans-serif", "system-ui", "sans-serif"],
-        mono: ['"Geist"', "ui-monospace", "monospace"],
+        sans: ["var(--font-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
+        mono: ["var(--font-numeric)", "ui-monospace", "monospace"],
+        numeric: ["var(--font-numeric)", "ui-monospace", "monospace"],
+      },
+      fontSize: {
+        xs: ["var(--text-xs)", { lineHeight: "var(--leading-normal)" }],
+        sm: ["var(--text-sm)", { lineHeight: "var(--leading-normal)" }],
+        base: ["var(--text-md)", { lineHeight: "var(--leading-normal)" }],
+        lg: ["var(--text-lg)", { lineHeight: "var(--leading-tight)" }],
+        xl: ["var(--text-xl)", { lineHeight: "var(--leading-tight)" }],
+        "2xl": ["var(--text-2xl)", { lineHeight: "var(--leading-tight)" }],
+        display: ["var(--text-display)", { lineHeight: "var(--leading-tight)" }],
       },
       spacing: {
         18: "4.5rem",
         72: "18rem",
         gutter: "24px",
         "margin-mobile": "20px",
+        section: "var(--space-section)",
+        "card-pad": "var(--space-card-padding)",
+        "shell-sidebar": "var(--shell-sidebar-width)",
+        "page-x": "var(--space-page-x)",
+        "page-x-lg": "var(--space-page-x-lg)",
+        "page-x-xl": "var(--space-page-x-xl)",
+        "shell-y": "var(--space-shell-y)",
+        "shell-y-desktop": "var(--space-shell-y-desktop)",
+        "shell-y-xl": "var(--space-shell-y-xl)",
+      },
+      width: {
+        "shell-sidebar": "var(--shell-sidebar-width)",
+      },
+      maxWidth: {
+        page: "var(--page-max-width)",
       },
       borderRadius: {
-        card: "16px",
-        widget: "12px",
-        xl: "1.5rem",
+        sm: "var(--radius-sm)",
+        md: "var(--radius-md)",
+        lg: "var(--radius-lg)",
+        card: "var(--radius-xl)",
+        widget: "var(--radius-md)",
+        xl: "var(--radius-xl)",
       },
       boxShadow: {
         card: "var(--shadow-card)",
@@ -65,8 +110,19 @@ export default {
         elevated: "var(--shadow-elevated)",
         glow: "var(--shadow-glow)",
       },
+      transitionDuration: {
+        fast: "var(--duration-fast)",
+        normal: "var(--duration-normal)",
+      },
+      transitionTimingFunction: {
+        standard: "var(--ease-standard)",
+      },
       zIndex: {
         1000: "1000",
+      },
+      screens: {
+        /** iPhone 15/18 Pro Max — 2-up density on large phones before `md`. */
+        "phone-lg": `${430}px`,
       },
     },
   },

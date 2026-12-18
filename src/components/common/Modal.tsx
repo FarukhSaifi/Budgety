@@ -3,10 +3,12 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
-import { MODAL, UI_TEXT } from "@constants";
+import { DIALOG_ACTIONS, MODAL, RESPONSIVE, UI_TEXT } from "@constants";
 
 import { CloseIcon } from "@components/icons";
 
+import { useFocusTrap } from "@hooks/useFocusTrap";
+import { useSheetSwipeDismiss } from "@hooks/useSheetSwipeDismiss";
 import { cn } from "@utils/cn";
 
 export type ModalSize = "sm" | "md" | "lg" | "xl" | "2xl";
@@ -35,6 +37,10 @@ export interface ModalProps {
 
 export function Modal({ open, onClose, title, size = "md", padded = true, children, footer }: ModalProps) {
   const instanceId = useId();
+  const panelRef = useRef<HTMLDivElement>(null);
+  const grabberRef = useRef<HTMLButtonElement>(null);
+  useFocusTrap(panelRef, open);
+  useSheetSwipeDismiss(grabberRef, onClose, { enabled: open });
   const [stackIndex, setStackIndex] = useState(0);
   const [prevOpen, setPrevOpen] = useState(open);
   const [exiting, setExiting] = useState(false);
@@ -127,20 +133,33 @@ export function Modal({ open, onClose, title, size = "md", padded = true, childr
       />
       <div
         key={`panel-${enterKey}`}
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={hasTitle ? `${instanceId}-title` : undefined}
         className={cn(
-          "modal-panel relative flex max-h-[min(92vh,100dvh)] w-full flex-col overflow-hidden",
+          "modal-panel relative flex w-full flex-col overflow-hidden",
+          MODAL.SHEET_MAX_HEIGHT_CLASS,
           "rounded-t-[1.25rem] bg-card sm:rounded-card",
           "pb-[env(safe-area-inset-bottom)] sm:pb-0",
           SIZE_CLASSES[size],
           isExiting && "modal-panel--exit",
         )}
       >
-        {/* Mobile sheet affordance */}
-        <div className="flex shrink-0 justify-center pt-2.5 pb-0.5 sm:hidden" aria-hidden="true">
-          <span className="h-1 w-10 rounded-full bg-outline-variant/80" />
+        {/* Mobile sheet grabber — swipe down to dismiss */}
+        <div className="flex shrink-0 justify-center pt-2 pb-0.5 sm:hidden">
+          <button
+            ref={grabberRef}
+            type="button"
+            onClick={onClose}
+            className={cn(
+              "inline-flex touch-none flex-col items-center justify-center rounded-full",
+              RESPONSIVE.TOUCH_TARGET_CLASS,
+            )}
+            aria-label={UI_TEXT.CLOSE}
+          >
+            <span className="h-1 w-10 rounded-full bg-outline-variant/80" aria-hidden />
+          </button>
         </div>
 
         <div
@@ -163,7 +182,10 @@ export function Modal({ open, onClose, title, size = "md", padded = true, childr
             type="button"
             onClick={onClose}
             disabled={!open}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-on-surface-variant transition-colors hover:bg-surface-low hover:text-brand-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none"
+            className={cn(
+              "inline-flex shrink-0 items-center justify-center rounded-xl text-on-surface-variant transition-colors hover:bg-surface-low hover:text-brand-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none",
+              RESPONSIVE.TOUCH_TARGET_CLASS,
+            )}
             aria-label={UI_TEXT.CLOSE}
           >
             <CloseIcon className="h-5 w-5" />
@@ -174,11 +196,7 @@ export function Modal({ open, onClose, title, size = "md", padded = true, childr
           {children}
         </div>
 
-        {footer ? (
-          <div className="flex w-full shrink-0 flex-wrap items-center justify-end gap-2.5 border-t border-outline-variant/50 bg-surface-low/50 px-5 py-3.5 sm:gap-3 sm:py-4">
-            {footer}
-          </div>
-        ) : null}
+        {footer ? <div className={DIALOG_ACTIONS.FOOTER_CLASS}>{footer}</div> : null}
       </div>
     </div>,
     document.body,

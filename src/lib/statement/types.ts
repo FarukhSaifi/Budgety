@@ -15,6 +15,10 @@ export interface ParsedStatementTransaction extends AiNearDuplicateFlags {
   description?: string;
   /** Legacy alias — mirrors paymentMode. */
   mode?: string;
+  /** Gmail message id for re-sync / staging identity (alerts, statements, CRED). */
+  sourceMessageId?: string;
+  /** Gmail attachment id when row came from a statement PDF/CSV. */
+  sourceAttachmentId?: string;
 }
 
 export type StatementFileKind = "csv" | "pdf";

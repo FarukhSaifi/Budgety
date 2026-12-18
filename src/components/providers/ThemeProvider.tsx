@@ -37,7 +37,7 @@ function getServerSystemDarkSnapshot() {
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [preference, setPreferenceState] = useState<ThemePreference>("system");
+  const [preference, setPreference] = useState<ThemePreference>("system");
   const preferenceRef = useRef<ThemePreference>("system");
   const didReadStorageRef = useRef(false);
 
@@ -61,27 +61,27 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       didReadStorageRef.current = true;
       const stored = readStoredThemePreference();
       preferenceRef.current = stored;
-      setPreferenceState(stored);
+      setPreference(stored);
       applyResolvedTheme(resolveThemePreference(stored, getSystemPrefersDark()));
       return;
     }
     applyResolvedTheme(resolveThemePreference(preferenceRef.current, getSystemPrefersDark()));
   }, [preference, systemDark]);
 
-  const setPreference = useCallback((next: ThemePreference) => {
+  const applyPreference = useCallback((next: ThemePreference) => {
     preferenceRef.current = next;
-    setPreferenceState(next);
+    setPreference(next);
     writeStoredThemePreference(next);
     applyResolvedTheme(resolveThemePreference(next, getSystemPrefersDark()));
   }, []);
 
   const toggleLightDark = useCallback(() => {
-    setPreference(resolved === "dark" ? "light" : "dark");
-  }, [resolved, setPreference]);
+    applyPreference(resolved === "dark" ? "light" : "dark");
+  }, [resolved, applyPreference]);
 
   const value = useMemo(
-    () => ({ preference, resolved, setPreference, toggleLightDark }),
-    [preference, resolved, setPreference, toggleLightDark],
+    () => ({ preference, resolved, setPreference: applyPreference, toggleLightDark }),
+    [preference, resolved, applyPreference, toggleLightDark],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

@@ -4,9 +4,11 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { v4 as uuidv4 } from "uuid";
 
-import { CURRENCY_SYMBOL, NUMBER_FORMAT, UI_TEXT } from "@constants";
+import { CURRENCY_SYMBOL, NUMBER_FORMAT, PAGE_LAYOUT, RESPONSIVE, UI_TEXT } from "@constants";
 
-import { Button, ConfirmDialog, EmptyState, Field, Input, Modal, Select } from "@common";
+import { Button, ConfirmDialog, DialogConfirmPair, EmptyState, Field, Input, Modal, PageHeader, Select } from "@common";
+
+import { BudgetyDatePicker } from "@ui";
 
 import {
   AddIcon,
@@ -111,7 +113,7 @@ function ParticipantRow({
         <button
           type="button"
           onClick={onDelete}
-          className="rounded-lg p-1 text-gray-400 hover:bg-red-50 hover:text-expense"
+          className="rounded-lg p-1 text-on-surface-variant hover:bg-red-50 hover:text-expense"
           aria-label={`Remove ${participant.name}`}
         >
           <DeleteIcon className="h-4 w-4" />
@@ -159,14 +161,15 @@ function AddParticipantModal({ open, onClose, onAdd }: AddParticipantModalProps)
       title={UI_TEXT.ADD_PARTICIPANT}
       size="sm"
       footer={
-        <>
-          <Button variant="ghost" onClick={onClose} disabled={submitting}>
-            {UI_TEXT.CANCEL}
-          </Button>
-          <Button type="submit" form="add-participant-form" loading={submitting}>
-            {UI_TEXT.SAVE}
-          </Button>
-        </>
+        <DialogConfirmPair
+          onCancel={onClose}
+          onConfirm={() => undefined}
+          cancelDisabled={submitting}
+          confirmLabel={UI_TEXT.SAVE}
+          confirmType="submit"
+          confirmForm="add-participant-form"
+          confirmLoading={submitting}
+        />
       }
     >
       <form id="add-participant-form" onSubmit={handleSubmit} className="space-y-4">
@@ -207,7 +210,7 @@ function SplitExpenseModal({
 
   const [title, setTitle] = useState("");
   const [amount, setAmount] = useState("");
-  const [date, setDate] = useState(todayInput());
+  const [date, setDate] = useState(() => todayInput());
   const [paidById, setPaidById] = useState(youId);
   const [selectedParticipantIds, setSelectedParticipantIds] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -289,14 +292,15 @@ function SplitExpenseModal({
       onClose={onClose}
       title={expense ? UI_TEXT.EDIT_SPLIT_EXPENSE : UI_TEXT.ADD_SPLIT_EXPENSE}
       footer={
-        <>
-          <Button variant="ghost" onClick={onClose} disabled={submitting}>
-            {UI_TEXT.CANCEL}
-          </Button>
-          <Button type="submit" form="split-expense-form" loading={submitting}>
-            {UI_TEXT.SAVE}
-          </Button>
-        </>
+        <DialogConfirmPair
+          onCancel={onClose}
+          onConfirm={() => undefined}
+          cancelDisabled={submitting}
+          confirmLabel={UI_TEXT.SAVE}
+          confirmType="submit"
+          confirmForm="split-expense-form"
+          confirmLoading={submitting}
+        />
       }
     >
       <form id="split-expense-form" onSubmit={handleSubmit} className="space-y-4">
@@ -321,7 +325,12 @@ function SplitExpenseModal({
             />
           </Field>
           <Field label={UI_TEXT.DATE_PLACEHOLDER}>
-            <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+            <BudgetyDatePicker
+              value={date}
+              onChange={(next) => setDate(next ?? "")}
+              views={["year", "month", "day"]}
+              slotProps={{ textField: { size: "small", fullWidth: true } }}
+            />
           </Field>
         </div>
 
@@ -400,17 +409,17 @@ function ExpenseCardMenu({
           e.stopPropagation();
           setOpen((v) => !v);
         }}
-        className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-50 hover:text-gray-600"
+        className="rounded-lg p-1.5 text-on-surface-variant hover:bg-surface-low hover:text-on-surface-variant"
         aria-label={UI_TEXT.MORE_OPTIONS}
         aria-expanded={open}
       >
         <MoreVertIcon className="h-5 w-5" />
       </button>
       {open && (
-        <div className="absolute right-0 z-20 mt-1 w-40 overflow-hidden rounded-xl border border-gray-100 bg-white py-1 shadow-elevated">
+        <div className="absolute right-0 z-20 mt-1 w-40 overflow-hidden rounded-xl border border-outline-variant/60 bg-card py-1 shadow-elevated">
           <button
             type="button"
-            className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-gray-700 hover:bg-surface-low"
+            className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-on-surface hover:bg-surface-low"
             onClick={(e) => {
               e.stopPropagation();
               setOpen(false);
@@ -422,7 +431,7 @@ function ExpenseCardMenu({
           </button>
           <button
             type="button"
-            className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-gray-700 hover:bg-surface-low"
+            className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-on-surface hover:bg-surface-low"
             onClick={(e) => {
               e.stopPropagation();
               setOpen(false);
@@ -550,8 +559,31 @@ export function SplitScreen() {
   const otherParticipants = participants.filter((p) => p.id !== youId);
 
   return (
-    <div className="mx-auto max-w-lg space-y-5 pb-4 md:max-w-2xl">
-      <header className="flex items-start justify-between gap-3">
+    <div className={cn("mx-auto pb-4", PAGE_LAYOUT.MAX_WIDTH_CLASS, PAGE_LAYOUT.SECTION_GAP_CLASS)}>
+      <PageHeader
+        className="md:hidden"
+        title={UI_TEXT.SPLIT_TRACKER}
+        subtitle={UI_TEXT.SPLIT_TRACKER_SUBTITLE}
+        trailing={
+          <button
+            type="button"
+            disabled={participants.length < 2}
+            onClick={() => {
+              setEditingExpense(null);
+              setExpenseModalOpen(true);
+            }}
+            className={cn(
+              RESPONSIVE.TOUCH_TARGET_CLASS,
+              "inline-flex items-center justify-center rounded-full bg-primary-main text-white shadow-sm disabled:opacity-50",
+            )}
+            aria-label={UI_TEXT.ADD_SPLIT_EXPENSE}
+          >
+            <AddIcon className="h-5 w-5" aria-hidden />
+          </button>
+        }
+      />
+
+      <header className="hidden items-start justify-between gap-3 md:flex">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-brand-deep">
             {UI_TEXT.SPLIT_TRACKER}
@@ -798,7 +830,7 @@ function ExpenseCard({
         "rounded-card border bg-card p-4 shadow-card",
         expense.settled
           ? "border-outline-variant/30 opacity-70"
-          : "border-gray-100",
+          : "border-outline-variant/60",
       )}
     >
       <div className="mb-2 flex items-start justify-between gap-2">

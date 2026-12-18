@@ -34,7 +34,7 @@ export function BudgetItemCard({
   return (
     <div
       className={cn(
-        "rounded-card border border-gray-100 bg-white p-4 shadow-card",
+        "rounded-card border border-outline-variant/60 bg-card p-4 shadow-card",
         className,
       )}
     >
@@ -52,7 +52,7 @@ export function BudgetItemCard({
           <button
             type="button"
             onClick={onMenu}
-            className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-50"
+            className="rounded-lg p-1.5 text-on-surface-variant hover:bg-surface-low"
             aria-label="More"
           >
             <MoreHorizIcon className="h-5 w-5" />
@@ -66,7 +66,7 @@ export function BudgetItemCard({
         />
       </div>
       <div className="mt-2 flex items-center justify-between text-xs">
-        <span className="text-gray-500">
+        <span className="text-on-surface-variant">
           {CURRENCY_SYMBOL}
           {formatCurrency(spent)} / {CURRENCY_SYMBOL}
           {formatCurrency(limit)}

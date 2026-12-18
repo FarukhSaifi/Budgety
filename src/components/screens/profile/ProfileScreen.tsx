@@ -1,8 +1,8 @@
 "use client";
 
-import { CURRENCY_SYMBOL, UI_TEXT } from "@constants";
+import { CURRENCY_SYMBOL, PAGE_LAYOUT, RESPONSIVE, UI_TEXT } from "@constants";
 
-import { ThemeToggle } from "@common";
+import { PageHeader, ThemeToggle } from "@common";
 
 import { GmailIntegrationCard } from "@components/features/settings/GmailIntegrationCard";
 import {
@@ -12,7 +12,6 @@ import {
   FlagIcon,
   GroupIcon,
   LogoutIcon,
-  MenuIcon,
   NotificationsIcon,
   PersonIcon,
   ShieldIcon,
@@ -24,6 +23,7 @@ import { useAdminAccess } from "@hooks/useAdminAccess";
 import { useAppNavigation } from "@hooks/useAppNavigation";
 import { useAppDispatch, useAppSelector } from "@store/hooks";
 import { signOutUser } from "@store/slices/authSlice";
+import { cn } from "@utils/cn";
 import { showSuccess } from "@utils/toast";
 
 export function ProfileScreen() {
@@ -43,25 +43,23 @@ export function ProfileScreen() {
   };
 
   return (
-    <div className="mx-auto max-w-lg space-y-5">
-      <header className="flex items-center justify-between">
-        <button
-          type="button"
-          className="flex h-10 w-10 items-center justify-center rounded-full border border-gray-200 bg-card text-brand-deep"
-          aria-label="Menu"
-        >
-          <MenuIcon className="h-5 w-5" />
-        </button>
-        <h1 className="text-lg font-bold text-brand-deep">{UI_TEXT.PROFILE}</h1>
-        <button
-          type="button"
-          onClick={handleSignOut}
-          className="flex h-10 w-10 items-center justify-center rounded-full border border-rose-100 bg-rose-50 text-expense"
-          aria-label={UI_TEXT.SIGN_OUT}
-        >
-          <LogoutIcon className="h-5 w-5" />
-        </button>
-      </header>
+    <div className={cn("mx-auto", PAGE_LAYOUT.MAX_WIDTH_CLASS, PAGE_LAYOUT.SECTION_GAP_CLASS)}>
+      <PageHeader
+        title={UI_TEXT.PROFILE}
+        trailing={
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className={cn(
+              RESPONSIVE.TOUCH_TARGET_CLASS,
+              "inline-flex items-center justify-center rounded-full border border-rose-100 bg-rose-50 text-expense",
+            )}
+            aria-label={UI_TEXT.SIGN_OUT}
+          >
+            <LogoutIcon className="h-5 w-5" />
+          </button>
+        }
+      />
 
       <div className="flex flex-col items-center text-center">
         <span className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full bg-primary-soft text-3xl font-bold text-primary-main shadow-card">
@@ -73,7 +71,7 @@ export function ProfileScreen() {
           )}
         </span>
         <h2 className="mt-3 text-xl font-bold text-brand-deep">{displayName}</h2>
-        {user?.email && <p className="text-sm text-gray-400">{user.email}</p>}
+        {user?.email && <p className="text-sm text-on-surface-variant">{user.email}</p>}
       </div>
 
       <section>
@@ -105,7 +103,7 @@ export function ProfileScreen() {
       <section>
         <h3 className="mb-1 text-sm font-bold text-brand-deep">{UI_TEXT.APP_SETTING}</h3>
         <div className="rounded-card bg-card px-3 shadow-card">
-          <div className="border-b border-gray-100 py-3.5">
+          <div className="border-b border-outline-variant/60 py-3.5 last:border-b-0">
             <ThemeToggle />
           </div>
           <ProfileSettingRow

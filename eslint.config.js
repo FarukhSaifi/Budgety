@@ -155,6 +155,16 @@ export default [
               position: "after",
             },
             {
+              pattern: "@ui",
+              group: "internal",
+              position: "after",
+            },
+            {
+              pattern: "@ui/**",
+              group: "internal",
+              position: "after",
+            },
+            {
               pattern: "@components/**",
               group: "internal",
               position: "after",

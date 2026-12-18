@@ -1,0 +1,36 @@
+---
+description: Maintain code quality and standards on every change
+alwaysApply: true
+---
+
+# Code quality standards (Budgety)
+
+Apply on **every** change (Gmail sync, UI/redesign, API routes, tests, fixes).
+
+## 1. Lint & types
+
+- Follow project ESLint (`eslint.config.js`) and TypeScript (`npm run typecheck`).
+- Obey all `.cursor/rules` (model policy, browser verification, continuous code review, etc.).
+- Introduce **no new** lint **errors**; avoid new warnings when practical.
+- Before finishing a task: run typecheck and ESLint on **touched files** and fix issues you introduced.
+
+## 2. Clarity & refactor
+
+- Remove duplication; prefer shared `@ui` / `@common` / `@constants` / `@utils`.
+- Improve naming; keep functions small and single-purpose.
+- Path aliases; no magic strings — use `@constants`.
+- Proper error handling (no `console.log` for errors).
+
+## 3. Performance
+
+- Avoid unnecessary re-renders (memo only where hot/unstable props).
+- Dynamic import heavy modules (charts, date pickers, import/Gmail panels).
+- Keep bundle size in check (`optimizePackageImports`, tree-shakeable imports).
+
+## 4. Security (API)
+
+- Firebase ID tokens; bind `userId` to authenticated uid — never trust client user ids alone.
+
+## Do not
+
+Do not edit the Gmail money sync plan file when applying this policy.

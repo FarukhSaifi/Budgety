@@ -4,11 +4,31 @@ import { useId, useState, type FormEvent } from "react";
 
 import { v4 as uuidv4 } from "uuid";
 
-import { CURRENCY_SYMBOL, NUMBER_FORMAT, TRANSACTION_TYPES, UI_TEXT } from "@constants";
+import {
+  CURRENCY_SYMBOL,
+  DIALOG_ACTIONS,
+  ERROR_MESSAGES,
+  NUMBER_FORMAT,
+  TRANSACTION_TYPES,
+  UI_TEXT,
+} from "@constants";
 
 import { PAYMENT_MODES_LIST } from "@constants/firestore";
 
-import { Button, CategoryPicker, Field, Input, Modal, SegmentedPill } from "@common";
+import {
+  Button,
+  CategoryPicker,
+  DialogActions,
+  DialogCancelButton,
+  DialogPrimaryButton,
+  Field,
+  Input,
+  ConfirmDialog,
+  Modal,
+  SegmentedPill,
+} from "@common";
+
+import { BudgetyDatePicker } from "@ui";
 
 import { CheckIcon, DeleteIcon } from "@components/icons";
 
@@ -18,6 +38,7 @@ import { useAppDispatch, useAppSelector } from "@store/hooks";
 import { addTransaction, deleteTransaction, updateTransaction } from "@store/slices/transactionsSlice";
 import { applyCategorizationRules } from "@utils/applyCategorizationRules";
 import { cn } from "@utils/cn";
+import { readLastPaymentMode, writeLastPaymentMode } from "@utils/lastPaymentMode";
 import { showError, showSuccess } from "@utils/toast";
 
 import type { PaymentMode, Transaction, TransactionType } from "@/types";
@@ -52,7 +73,7 @@ function buildInitialState(transaction?: Transaction | null): FormState {
       amount: String(transaction.amount ?? ""),
       description: transaction.title ?? transaction.description ?? "",
       category: transaction.category ?? "",
-      paymentMode: transaction.paymentMode ?? "Cash",
+      paymentMode: transaction.paymentMode ?? readLastPaymentMode(),
       date: toStorageDate(transaction.date) || todayInput(),
       isRecurring: Boolean(transaction.isRecurring),
       taxDeductible: Boolean(transaction.taxDeductible),
@@ -64,7 +85,7 @@ function buildInitialState(transaction?: Transaction | null): FormState {
     amount: "",
     description: "",
     category: "",
-    paymentMode: "Cash",
+    paymentMode: readLastPaymentMode(),
     date: todayInput(),
     isRecurring: false,
     taxDeductible: false,
@@ -83,9 +104,9 @@ export function TransactionModal({ open, onClose, transaction }: TransactionModa
   const rules = useAppSelector((state) => state.rules.items);
   const [form, setForm] = useState<FormState>(() => buildInitialState(transaction));
   const [submitting, setSubmitting] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const amountId = useId();
   const descriptionId = useId();
-  const dateId = useId();
   const recurringId = useId();
   const taxId = useId();
   const sharedId = useId();
@@ -106,9 +127,10 @@ export function TransactionModal({ open, onClose, transaction }: TransactionModa
     try {
       await dispatch(deleteTransaction(transaction.id)).unwrap();
       showSuccess(UI_TEXT.SUCCESS_TRANSACTION_DELETED);
+      setDeleteConfirmOpen(false);
       onClose();
     } catch {
-      showError(UI_TEXT.AUTH_GENERIC_ERROR);
+      showError(ERROR_MESSAGES.SAVE_FAILED);
     } finally {
       setSubmitting(false);
     }
@@ -120,7 +142,7 @@ export function TransactionModal({ open, onClose, transaction }: TransactionModa
     const amount = Number(form.amount);
     const ruled = applyCategorizationRules(form.description.trim(), form.type, rules);
     const category = form.category.trim() || ruled?.category || "";
-    const paymentMode = form.paymentMode || ruled?.paymentMode || "Cash";
+    const paymentMode = form.paymentMode || ruled?.paymentMode || readLastPaymentMode();
     if (!form.description.trim() || !category) {
       showError(UI_TEXT.PLEASE_FILL_ALL_FIELDS);
       return;
@@ -177,51 +199,52 @@ export function TransactionModal({ open, onClose, transaction }: TransactionModa
         await dispatch(addTransaction(newTransaction)).unwrap();
         showSuccess(UI_TEXT.SUCCESS_TRANSACTION_ADDED);
       }
+      writeLastPaymentMode(mode);
       onClose();
     } catch {
-      showError(UI_TEXT.PLEASE_FILL_ALL_FIELDS);
+      showError(ERROR_MESSAGES.SAVE_FAILED);
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
+    <>
     <Modal
       open={open}
       onClose={onClose}
       title={isEdit ? UI_TEXT.EDIT_TRANSACTION : UI_TEXT.ADD_TRANSACTION}
       footer={
-        <div className="flex w-full min-w-0 items-center gap-2 sm:gap-3">
+        <DialogActions layout="split">
           {isEdit ? (
             <Button
               variant="ghost"
-              size="sm"
-              onClick={handleDelete}
+              size="md"
+              onClick={() => setDeleteConfirmOpen(true)}
               disabled={submitting}
               leftIcon={<DeleteIcon className="h-3.5 w-3.5" />}
               className={cn(
-                "mr-auto shrink-0 px-2 font-medium text-on-surface-variant",
+                "mr-auto min-h-11 shrink-0 px-2 font-medium text-on-surface-variant sm:w-auto",
                 "hover:bg-expense-soft/70 hover:text-expense",
               )}
             >
               {UI_TEXT.DELETE}
             </Button>
           ) : null}
-          <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-2.5">
-            <Button variant="outline" onClick={onClose} disabled={submitting} className="min-w-20 sm:min-w-24">
+          <div className={DIALOG_ACTIONS.ACTION_GROUP_CLASS}>
+            <DialogCancelButton onClick={onClose} disabled={submitting}>
               {UI_TEXT.CANCEL}
-            </Button>
-            <Button
+            </DialogCancelButton>
+            <DialogPrimaryButton
               type="submit"
               form="transaction-form"
               loading={submitting}
               leftIcon={<CheckIcon className="h-4 w-4" />}
-              className="min-w-24 sm:min-w-28"
             >
               {UI_TEXT.SAVE}
-            </Button>
+            </DialogPrimaryButton>
           </div>
-        </div>
+        </DialogActions>
       }
     >
       <form id="transaction-form" onSubmit={handleSubmit} className="space-y-5">
@@ -322,8 +345,13 @@ export function TransactionModal({ open, onClose, transaction }: TransactionModa
         </Field>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label={UI_TEXT.DATE_PLACEHOLDER} htmlFor={dateId} required>
-            <Input id={dateId} type="date" value={form.date} onChange={(e) => update("date", e.target.value)} />
+          <Field label={UI_TEXT.DATE_PLACEHOLDER} required>
+            <BudgetyDatePicker
+              value={form.date}
+              onChange={(next) => update("date", next ?? "")}
+              views={["year", "month", "day"]}
+              slotProps={{ textField: { size: "small", fullWidth: true } }}
+            />
           </Field>
 
           <Field label={UI_TEXT.RECURRING} htmlFor={recurringId}>
@@ -388,5 +416,15 @@ export function TransactionModal({ open, onClose, transaction }: TransactionModa
         </div>
       </form>
     </Modal>
+    <ConfirmDialog
+      open={deleteConfirmOpen}
+      title={UI_TEXT.DELETE_TRANSACTION_TITLE}
+      message={UI_TEXT.CONFIRM_DELETE_TRANSACTION}
+      confirmLabel={UI_TEXT.DELETE}
+      onConfirm={() => void handleDelete()}
+      onCancel={() => setDeleteConfirmOpen(false)}
+      loading={submitting}
+    />
+    </>
   );
 }

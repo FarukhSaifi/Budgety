@@ -9,7 +9,7 @@ import {
   TRANSACTION_TYPES,
 } from "@constants";
 
-import type { TransactionType } from "@types";
+import type { TransactionType } from "@/types";
 
 function matchKeywordCategory(
   description: string,

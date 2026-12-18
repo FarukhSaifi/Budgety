@@ -8,6 +8,7 @@ import { DEFAULT_CATEGORY_COLOR } from "@constants/firestore";
 
 import { Button } from "@components/common/Button";
 import { CategorySelect } from "@components/common/CategorySelect";
+import { DialogConfirmPair } from "@components/common/DialogActions";
 import { Field, Input } from "@components/common/Field";
 import { Modal } from "@components/common/Modal";
 import { AddIcon, BoltIcon } from "@components/icons";
@@ -46,6 +47,7 @@ export interface CategoryPickerProps {
   showAiSuggest?: boolean;
   /** Compact layout for dense tables (import preview). */
   compact?: boolean;
+  onAuxiliaryInputActive?: (active: boolean) => void;
 }
 
 /**
@@ -67,6 +69,7 @@ export function CategoryPicker({
   placeholder,
   showAiSuggest = true,
   compact = false,
+  onAuxiliaryInputActive,
 }: CategoryPickerProps) {
   const dispatch = useAppDispatch();
   const userId = useAppSelector((s) => s.auth.user?.uid);
@@ -213,6 +216,7 @@ export function CategoryPicker({
             "[&>button]:border-2 [&>button]:border-expense/30",
           selectClassName,
         )}
+        onAuxiliaryInputActive={onAuxiliaryInputActive}
         panelFooter={({ close }) => (
           <>
             {canSuggest && (
@@ -257,18 +261,15 @@ export function CategoryPicker({
         size="sm"
         title={UI_TEXT.ADD_NEW_CATEGORY_TITLE}
         footer={
-          <>
-            <Button variant="ghost" onClick={closeAddModal}>
-              {UI_TEXT.CANCEL}
-            </Button>
-            <Button variant="primary" onClick={handleSaveNew}>
-              {UI_TEXT.SAVE}
-            </Button>
-          </>
+          <DialogConfirmPair
+            onCancel={closeAddModal}
+            onConfirm={handleSaveNew}
+            confirmLabel={UI_TEXT.SAVE}
+          />
         }
       >
         <div className="space-y-4">
-          <p className="text-sm text-gray-500">
+          <p className="text-sm text-on-surface-variant">
             {UI_TEXT.ADD_CATEGORY_TYPE_HINT.replace(
               "{type}",
               allowTypeChange
@@ -280,7 +281,7 @@ export function CategoryPicker({
           </p>
 
           {allowTypeChange && (
-            <div className="grid grid-cols-2 gap-2 rounded-xl bg-gray-100 p-1">
+            <div className="grid grid-cols-2 gap-2 rounded-xl bg-surface-low p-1">
               {(
                 [
                   [TRANSACTION_TYPES.EXPENSE, UI_TEXT.EXPENSE],
@@ -295,7 +296,7 @@ export function CategoryPicker({
                     "rounded-lg py-2 text-sm font-medium transition-colors",
                     modalType === valueOption
                       ? "bg-white text-primary-main shadow-sm"
-                      : "text-gray-500",
+                      : "text-on-surface-variant",
                   )}
                 >
                   {label}

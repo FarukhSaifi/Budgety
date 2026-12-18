@@ -13,8 +13,8 @@ export interface StatCardProps {
 
 const TONE_ACCENT: Record<NonNullable<StatCardProps["tone"]>, string> = {
   default: "bg-surface-high text-on-surface-variant",
-  income: "bg-green-100 text-income",
-  expense: "bg-red-100 text-expense",
+  income: "bg-income-soft text-income",
+  expense: "bg-expense-soft text-expense",
   brand: "bg-primary-soft text-primary-main",
 };
 

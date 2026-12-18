@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useSearchParams } from "next/navigation";
 import {
@@ -22,16 +22,19 @@ import {
 import {
   CHART_CONFIG,
   CURRENCY_SYMBOL,
+  DESIGN_SYSTEM_UI,
   DATE_CONSTANTS,
   DEFAULT_VALUES,
   DISPLAY_LIMITS,
   MONTHS,
   PERCENTAGE_THRESHOLDS,
   TRANSACTION_TYPES,
+  PAGE_LAYOUT,
   UI_TEXT,
+  VIEW_PERIODS,
 } from "@constants";
 
-import { Badge, Button, EmptyState, ProgressBar } from "@common";
+import { Badge, Button, EmptyState, PageHeader, ProgressBar } from "@common";
 
 import {
   AccountBalanceWalletIcon,
@@ -44,7 +47,6 @@ import {
   HealthAndSafetyIcon,
   HelpOutlineIcon,
   LightbulbIcon,
-  MenuIcon,
   SavingsIcon,
   SearchIcon,
   ShoppingCartIcon,
@@ -68,18 +70,19 @@ import { PeriodPicker } from "@components/shell/PeriodPicker";
 import { useAppNavigation } from "@hooks/useAppNavigation";
 import { useBudgetCalculations } from "@hooks/useBudgetCalculations";
 import { useCurrencyFormatter } from "@hooks/useCurrencyFormatter";
+import { useNavigateToCategoryTransactions } from "@hooks/useNavigateToCategoryTransactions";
 import { useUiPeriod } from "@hooks/useUiPeriod";
 import { useAppSelector } from "@store/hooks";
 import { buildCashFlowForecast, DEFAULT_FORECAST_MONTHS_AHEAD, projectCashByDate } from "@utils/cashFlowForecast";
 import { cn } from "@utils/cn";
-import { getCategoryChartColor } from "@utils/colorUtils";
+import { buildGroupedCategoryChartSlices, getCategoryChartColor } from "@utils/colorUtils";
 import { compareByDateThenCreatedAt } from "@utils/dateUtils";
 import { exportChartData, exportTaxAuditReport } from "@utils/exportUtils";
 import { buildRollingMonthTrend } from "@utils/periodFilter";
 import { percentChange } from "@utils/transactionFilters";
 
 import { CHART_THEME_COLORS } from "@/lib/theme";
-import type { AnalyticsTab, Budget } from "@/types";
+import type { AnalyticsTab, Budget, ViewPeriod } from "@/types";
 
 const BUDGET_LIMIT_COLOR = CHART_THEME_COLORS.PRIMARY_SOFT;
 const ACTUAL_SPENT_COLOR = CHART_THEME_COLORS.PRIMARY_CONTAINER;
@@ -114,6 +117,7 @@ export function AnalyticsScreen() {
   const [alertDismissed, setAlertDismissed] = useState(false);
   const [budgetModalOpen, setBudgetModalOpen] = useState(false);
   const [editingBudget, setEditingBudget] = useState<Budget | null>(null);
+  const [budgetSortDesc, setBudgetSortDesc] = useState(true);
 
   useEffect(() => {
     const param = searchParams.get("tab") as AnalyticsTab | null;
@@ -130,7 +134,23 @@ export function AnalyticsScreen() {
 
   const current = useBudgetCalculations(transactions, viewPeriod, selectedMonth, selectedYear);
 
-  const { previousPeriod } = useUiPeriod();
+  const { previousPeriod, setPeriod } = useUiPeriod();
+  const navigateToCategory = useNavigateToCategoryTransactions();
+
+  const handleTrendMonthKey = useCallback(
+    (key: string) => {
+      const [yearPart, monthPart] = key.split("-");
+      const year = Number(yearPart);
+      const month = Number(monthPart);
+      if (!year || !month) return;
+      setPeriod({
+        viewPeriod: VIEW_PERIODS.MONTHLY as ViewPeriod,
+        selectedMonth: month,
+        selectedYear: year,
+      });
+    },
+    [setPeriod],
+  );
   const previous = useBudgetCalculations(
     transactions,
     previousPeriod.viewPeriod,
@@ -211,7 +231,10 @@ export function AnalyticsScreen() {
 
   const incomeTrend = useMemo(() => monthlyTrend.map(({ label, income }) => ({ label, income })), [monthlyTrend]);
 
-  const expenseTrend = useMemo(() => monthlyTrend.map(({ label, expense }) => ({ label, expense })), [monthlyTrend]);
+  const expenseTrend = useMemo(
+    () => monthlyTrend.map(({ key, label, expense }) => ({ key, label, expense })),
+    [monthlyTrend],
+  );
 
   const highlightMonthLabel = MONTHS[selectedMonth - 1]?.slice(0, 3) ?? "";
 
@@ -308,19 +331,21 @@ export function AnalyticsScreen() {
     return rows;
   }, [budgets, current.spendingByCategory, searchLower]);
 
+  const budgetsForList = useMemo(() => {
+    const filtered = budgets.filter(
+      (b) => !searchLower || b.category.toLowerCase().includes(searchLower),
+    );
+    return [...filtered].sort((a, b) => {
+      const pctA = (current.spendingByCategory[a.category] ?? 0) / (a.limitAmount || 1);
+      const pctB = (current.spendingByCategory[b.category] ?? 0) / (b.limitAmount || 1);
+      return budgetSortDesc ? pctB - pctA : pctA - pctB;
+    });
+  }, [budgets, searchLower, current.spendingByCategory, budgetSortDesc]);
+
   const spendSlices = useMemo(() => {
-    let slices = Object.entries(current.spendingByCategory)
-      .map(([name, value]) => ({ name, value }))
-      .sort((a, b) => b.value - a.value)
-      .slice(0, DISPLAY_LIMITS.TOP_CATEGORIES)
-      .map((s, i) => ({
-        ...s,
-        color: getCategoryChartColor(s.name, i),
-      }));
-    if (searchLower) {
-      slices = slices.filter((s) => s.name.toLowerCase().includes(searchLower));
-    }
-    return slices;
+    const grouped = buildGroupedCategoryChartSlices(current.spendingByCategory);
+    if (!searchLower) return grouped.slices;
+    return grouped.slices.filter((s) => s.name.toLowerCase().includes(searchLower));
   }, [current.spendingByCategory, searchLower]);
 
   const categoryColorByName = useMemo(() => {
@@ -419,13 +444,6 @@ export function AnalyticsScreen() {
     return [...list].sort((a, b) => -compareByDateThenCreatedAt(a, b)).slice(0, 20);
   }, [current.filteredTransactions, searchLower]);
 
-  const activeTooltip =
-    spendSlices.length > 1
-      ? `${spendSlices[1].name} ${Math.round(
-          (spendSlices[1].value / (spendSlices.reduce((a, s) => a + s.value, 0) || 1)) * 100,
-        )}%`
-      : null;
-
   const currentExpensePoint = monthlyTrend[monthlyTrend.length - 1];
 
   const handleExportBudgetVsActual = () => {
@@ -441,37 +459,30 @@ export function AnalyticsScreen() {
   };
 
   return (
-    <div className="mx-auto max-w-2xl space-y-4 md:max-w-6xl md:space-y-5 lg:max-w-7xl">
-      {/* Mobile header — desktop TopBar already shows title */}
-      <header className="flex items-center justify-between gap-3 md:hidden">
-        <button
-          type="button"
-          className="flex h-10 w-10 items-center justify-center rounded-full border border-gray-200 bg-white"
-          aria-label="Menu"
-          onClick={() => navigateToTab("profile")}
-        >
-          <MenuIcon className="h-5 w-5" />
-        </button>
-        <h1 className="text-lg font-bold text-brand-deep">{UI_TEXT.ANALYTICS_AND_REPORTS}</h1>
-        <button
-          type="button"
-          className="flex h-10 w-10 items-center justify-center rounded-full border border-gray-200 bg-white"
-          aria-label={UI_TEXT.EXPORT_DATA}
-          onClick={() => setTab("reports")}
-        >
-          <DownloadIcon className="h-5 w-5" />
-        </button>
-      </header>
+    <div className={cn("mx-auto", PAGE_LAYOUT.MAX_WIDTH_CLASS, PAGE_LAYOUT.SECTION_GAP_CLASS)}>
+      <PageHeader
+        title={UI_TEXT.ANALYTICS_AND_REPORTS}
+        trailing={
+          <button
+            type="button"
+            className="flex h-11 w-11 items-center justify-center rounded-full border border-outline-variant bg-card"
+            aria-label={UI_TEXT.EXPORT_DATA}
+            onClick={() => setTab("reports")}
+          >
+            <DownloadIcon className="h-5 w-5" />
+          </button>
+        }
+      />
 
       <div className="hidden items-center justify-end gap-3 md:flex">
-        <label className="input-pill-focus flex items-center gap-2 rounded-full border border-gray-200 bg-surface-low px-3 py-2 transition-[box-shadow,border-color] focus-within:border-primary-main/40 focus-within:ring-2 focus-within:ring-primary-main/30">
-          <SearchIcon className="h-4 w-4 shrink-0 text-gray-400" />
+        <label className="input-pill-focus flex items-center gap-2 rounded-full border border-outline-variant bg-surface-low px-3 py-2 transition-[box-shadow,border-color] focus-within:border-primary-main/40 focus-within:ring-2 focus-within:ring-primary-main/30">
+          <SearchIcon className="h-4 w-4 shrink-0 text-on-surface-variant" />
           <input
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={UI_TEXT.SEARCH_ANALYTICS}
-            className="w-48 appearance-none bg-transparent text-sm text-brand-deep outline-none ring-0 placeholder:text-gray-400 focus:outline-none focus:ring-0 focus-visible:outline-none"
+            className="w-48 appearance-none bg-transparent text-sm text-brand-deep outline-none ring-0 placeholder:text-on-surface-variant focus:outline-none focus:ring-0 focus-visible:outline-none"
           />
         </label>
         <Button
@@ -493,14 +504,14 @@ export function AnalyticsScreen() {
       </div>
 
       <div className="md:hidden">
-        <label className="input-pill-focus flex items-center gap-2 rounded-full border border-gray-200 bg-white px-3 py-2.5 shadow-card transition-[box-shadow,border-color] focus-within:border-primary-main/40 focus-within:ring-2 focus-within:ring-primary-main/30">
-          <SearchIcon className="h-4 w-4 shrink-0 text-gray-400" />
+        <label className="input-pill-focus flex items-center gap-2 rounded-full border border-outline-variant bg-card px-3 py-2.5 shadow-card transition-[box-shadow,border-color] focus-within:border-primary-main/40 focus-within:ring-2 focus-within:ring-primary-main/30">
+          <SearchIcon className="h-4 w-4 shrink-0 text-on-surface-variant" />
           <input
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={UI_TEXT.SEARCH_ANALYTICS}
-            className="w-full appearance-none bg-transparent text-sm text-brand-deep outline-none ring-0 placeholder:text-gray-400 focus:outline-none focus:ring-0 focus-visible:outline-none"
+            className="w-full appearance-none bg-transparent text-sm text-brand-deep outline-none ring-0 placeholder:text-on-surface-variant focus:outline-none focus:ring-0 focus-visible:outline-none"
           />
         </label>
       </div>
@@ -519,16 +530,17 @@ export function AnalyticsScreen() {
 
       {tab === "overview" && (
         <>
-          <article className="rounded-2xl border border-white/60 bg-white/80 p-4 shadow-card backdrop-blur-sm md:p-5">
+          <article className="rounded-2xl border border-white/60 bg-card/80 p-4 shadow-card backdrop-blur-sm md:p-5">
             <div className="mb-1 flex items-center gap-2">
               <ShowChartIcon className="h-5 w-5 text-primary-main" />
               <h3 className="text-base font-semibold text-brand-deep">{UI_TEXT.CASH_FLOW_FORECAST}</h3>
             </div>
-            <p className="mb-4 text-sm text-gray-500">{UI_TEXT.CASH_FLOW_FORECAST_SUBTITLE}</p>
+            <p className="mb-4 text-sm text-on-surface-variant">{UI_TEXT.CASH_FLOW_FORECAST_SUBTITLE}</p>
             <div className="grid grid-cols-3 gap-3">
               <div className="rounded-xl bg-surface-low/80 px-3 py-2.5">
                 <p className="text-[11px] uppercase tracking-wide text-on-surface-variant">Avg income</p>
                 <p className="mt-0.5 text-sm font-bold tabular-nums text-income">
+                  {UI_TEXT.INCOME_SYMBOL}
                   {CURRENCY_SYMBOL}
                   {formatCurrency(cashFlowForecast.avgIncome)}
                 </p>
@@ -536,6 +548,7 @@ export function AnalyticsScreen() {
               <div className="rounded-xl bg-surface-low/80 px-3 py-2.5">
                 <p className="text-[11px] uppercase tracking-wide text-on-surface-variant">Avg spend</p>
                 <p className="mt-0.5 text-sm font-bold tabular-nums text-expense">
+                  {UI_TEXT.EXPENSE_SYMBOL}
                   {CURRENCY_SYMBOL}
                   {formatCurrency(cashFlowForecast.avgExpense)}
                 </p>
@@ -547,8 +560,9 @@ export function AnalyticsScreen() {
                     cashFlowForecast.avgNet >= 0 ? "text-income" : "text-expense"
                   }`}
                 >
+                  {cashFlowForecast.avgNet >= 0 ? UI_TEXT.INCOME_SYMBOL : UI_TEXT.EXPENSE_SYMBOL}
                   {CURRENCY_SYMBOL}
-                  {formatCurrency(cashFlowForecast.avgNet)}
+                  {formatCurrency(Math.abs(cashFlowForecast.avgNet))}
                 </p>
               </div>
             </div>
@@ -566,13 +580,14 @@ export function AnalyticsScreen() {
                         : "font-semibold tabular-nums text-expense"
                     }
                   >
+                    {point.projectedNet >= 0 ? UI_TEXT.INCOME_SYMBOL : UI_TEXT.EXPENSE_SYMBOL}
                     {CURRENCY_SYMBOL}
-                    {formatCurrency(point.projectedNet)}
+                    {formatCurrency(Math.abs(point.projectedNet))}
                   </span>
                 </li>
               ))}
             </ul>
-            <p className="mt-3 text-xs text-gray-400">
+            <p className="mt-3 text-xs text-on-surface-variant">
               {UI_TEXT.CASH_FLOW_FORECAST_HINT.replace("{months}", String(DEFAULT_FORECAST_MONTHS_AHEAD))}
             </p>
 
@@ -610,22 +625,22 @@ export function AnalyticsScreen() {
           </article>
 
           {/* KPI row — balance + core period metrics */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <article className="rounded-2xl border border-white/60 bg-white/80 p-4 shadow-card backdrop-blur-sm md:p-5">
+          <div className="grid grid-cols-1 gap-3 phone-lg:grid-cols-2 xl:grid-cols-4">
+            <article className="rounded-2xl border border-white/60 bg-card/80 p-4 shadow-card backdrop-blur-sm md:p-5">
               <div className="mb-3 flex items-start justify-between">
                 <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-soft text-primary-main">
                   <AccountBalanceWalletIcon className="h-5 w-5" />
                 </span>
               </div>
-              <p className="text-sm font-medium text-gray-500">{UI_TEXT.CURRENT_BALANCE}</p>
+              <p className="text-sm font-medium text-on-surface-variant">{UI_TEXT.CURRENT_BALANCE}</p>
               <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-brand-deep md:text-[28px]">
                 {CURRENCY_SYMBOL}
                 {formatCurrency(currentBalance)}
               </p>
-              <p className="mt-2 text-xs text-gray-400">{UI_TEXT.CURRENT_BALANCE_HINT}</p>
+              <p className="mt-2 text-xs text-on-surface-variant">{UI_TEXT.CURRENT_BALANCE_HINT}</p>
             </article>
 
-            <article className="rounded-2xl border border-white/60 bg-white/80 p-4 shadow-card backdrop-blur-sm md:p-5">
+            <article className="rounded-2xl border border-white/60 bg-card/80 p-4 shadow-card backdrop-blur-sm md:p-5">
               <div className="mb-3 flex items-start justify-between">
                 <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-tertiary/10 text-tertiary">
                   <TrendingUpIcon className="h-5 w-5" />
@@ -641,18 +656,18 @@ export function AnalyticsScreen() {
                   </Badge>
                 )}
               </div>
-              <p className="text-sm font-medium text-gray-500">{UI_TEXT.NET_SAVINGS}</p>
+              <p className="text-sm font-medium text-on-surface-variant">{UI_TEXT.NET_SAVINGS}</p>
               <p className="mt-1 text-2xl font-bold tracking-tight text-brand-deep md:text-[28px]">
                 {CURRENCY_SYMBOL}
                 {formatCurrency(netSavings)}
               </p>
-              <p className="mt-2 text-xs text-gray-400">
+              <p className="mt-2 text-xs text-on-surface-variant">
                 {UI_TEXT.VS_LAST_MONTH} {CURRENCY_SYMBOL}
                 {formatCurrency(prevNetSavings)}
               </p>
             </article>
 
-            <article className="rounded-2xl border border-white/60 bg-white/80 p-4 shadow-card backdrop-blur-sm md:p-5">
+            <article className="rounded-2xl border border-white/60 bg-card/80 p-4 shadow-card backdrop-blur-sm md:p-5">
               <div className="mb-3 flex items-start justify-between">
                 <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-expense/10 text-expense">
                   <ShoppingCartIcon className="h-5 w-5" />
@@ -663,18 +678,18 @@ export function AnalyticsScreen() {
                   </Badge>
                 )}
               </div>
-              <p className="text-sm font-medium text-gray-500">{UI_TEXT.MONTHLY_SPEND}</p>
+              <p className="text-sm font-medium text-on-surface-variant">{UI_TEXT.MONTHLY_SPEND}</p>
               <p className="mt-1 text-2xl font-bold tracking-tight text-brand-deep md:text-[28px]">
                 {CURRENCY_SYMBOL}
                 {formatCurrency(current.totalExpense)}
               </p>
-              <p className="mt-2 text-xs text-gray-400">
+              <p className="mt-2 text-xs text-on-surface-variant">
                 {UI_TEXT.VS_LAST_MONTH} {CURRENCY_SYMBOL}
                 {formatCurrency(previous.totalExpense)}
               </p>
             </article>
 
-            <article className="rounded-2xl border border-white/60 bg-white/80 p-4 shadow-card backdrop-blur-sm md:p-5">
+            <article className="rounded-2xl border border-white/60 bg-card/80 p-4 shadow-card backdrop-blur-sm md:p-5">
               <div className="mb-3 flex items-start justify-between">
                 <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-soft text-primary-main">
                   <HealthAndSafetyIcon className="h-5 w-5" />
@@ -692,7 +707,7 @@ export function AnalyticsScreen() {
                   {budgetHealthStatus}
                 </Badge>
               </div>
-              <p className="text-sm font-medium text-gray-500">{UI_TEXT.BUDGET_HEALTH}</p>
+              <p className="text-sm font-medium text-on-surface-variant">{UI_TEXT.BUDGET_HEALTH}</p>
               <p className="mt-1 text-2xl font-bold tracking-tight text-brand-deep md:text-[28px]">
                 {budgetHealthPct}%
               </p>
@@ -711,30 +726,30 @@ export function AnalyticsScreen() {
               <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-xl bg-income/10 text-income">
                 <SavingsIcon className="h-4 w-4" />
               </div>
-              <p className="text-xs font-medium text-gray-500">{UI_TEXT.SAVINGS_RATE}</p>
+              <p className="text-xs font-medium text-on-surface-variant">{UI_TEXT.SAVINGS_RATE}</p>
               <p className="mt-1 text-xl font-bold text-brand-deep">
                 {savingsRate == null ? UI_TEXT.NOT_AVAILABLE : `${savingsRate.toFixed(0)}%`}
               </p>
-              <p className="mt-1 text-[11px] text-gray-400">{UI_TEXT.PERIOD_BALANCE}</p>
+              <p className="mt-1 text-[11px] text-on-surface-variant">{UI_TEXT.PERIOD_BALANCE}</p>
             </article>
 
             <article className="rounded-2xl border border-outline-variant/60 bg-card/80 p-4 shadow-card">
               <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-xl bg-expense/10 text-expense">
                 <ShoppingCartIcon className="h-4 w-4" />
               </div>
-              <p className="text-xs font-medium text-gray-500">{UI_TEXT.AVERAGE_DAILY_SPEND}</p>
+              <p className="text-xs font-medium text-on-surface-variant">{UI_TEXT.AVERAGE_DAILY_SPEND}</p>
               <p className="mt-1 text-xl font-bold text-brand-deep">
                 {CURRENCY_SYMBOL}
                 {formatCurrency(avgDailySpend)}
               </p>
-              <p className="mt-1 text-[11px] text-gray-400">{UI_TEXT.THIS_PERIOD}</p>
+              <p className="mt-1 text-[11px] text-on-surface-variant">{UI_TEXT.THIS_PERIOD}</p>
             </article>
 
             <article className="rounded-2xl border border-outline-variant/60 bg-card/80 p-4 shadow-card">
               <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-xl bg-primary-soft text-primary-main">
                 <ShowChartIcon className="h-4 w-4" />
               </div>
-              <p className="text-xs font-medium text-gray-500">{UI_TEXT.SPEND_VS_INCOME}</p>
+              <p className="text-xs font-medium text-on-surface-variant">{UI_TEXT.SPEND_VS_INCOME}</p>
               <p className="mt-1 text-xl font-bold text-brand-deep">
                 {spendOfIncome == null ? UI_TEXT.NOT_AVAILABLE : `${Math.round(spendOfIncome)}%`}
               </p>
@@ -746,19 +761,19 @@ export function AnalyticsScreen() {
                 }
                 trackClassName="bg-surface-high"
               />
-              <p className="mt-1 text-[11px] text-gray-400">{UI_TEXT.OF_INCOME}</p>
+              <p className="mt-1 text-[11px] text-on-surface-variant">{UI_TEXT.OF_INCOME}</p>
             </article>
 
             <article className="rounded-2xl border border-outline-variant/60 bg-card/80 p-4 shadow-card">
               <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-xl bg-primary-soft text-primary-main">
                 <TrendingUpIcon className="h-4 w-4" />
               </div>
-              <p className="text-xs font-medium text-gray-500">{UI_TEXT.FORECAST_EOY}</p>
+              <p className="text-xs font-medium text-on-surface-variant">{UI_TEXT.FORECAST_EOY}</p>
               <p className="mt-1 text-xl font-bold text-brand-deep">
                 {CURRENCY_SYMBOL}
                 {formatCurrency(eoyForecast)}
               </p>
-              <p className="mt-1 text-[11px] text-gray-400">{UI_TEXT.FORECAST_PACE_HINT}</p>
+              <p className="mt-1 text-[11px] text-on-surface-variant">{UI_TEXT.FORECAST_PACE_HINT}</p>
             </article>
           </div>
 
@@ -836,7 +851,51 @@ export function AnalyticsScreen() {
                 <EmptyState title={UI_TEXT.NO_BUDGETS} description={UI_TEXT.BUDGET_VS_ACTUAL_SUBTITLE} />
               ) : (
                 <>
-                  <div className="h-64 w-full md:h-80">
+                  <ul className="space-y-4 md:hidden">
+                    {budgetVsActual.map((row) => {
+                      const maxVal = Math.max(row.budget, row.actual, 1);
+                      return (
+                        <li key={row.category} className="rounded-xl border border-outline-variant/50 bg-surface-low/40 p-3">
+                          <p className="text-sm font-semibold text-brand-deep">{row.category}</p>
+                          <div className="mt-3 space-y-2.5">
+                            <div className="flex items-center gap-2 text-xs">
+                              <span className="w-[4.5rem] shrink-0 text-on-surface-variant">{UI_TEXT.BUDGET_LIMIT}</span>
+                              <div className="h-2 min-w-0 flex-1 rounded-full bg-surface-high">
+                                <div
+                                  className="h-full rounded-full"
+                                  style={{
+                                    width: `${Math.min(100, (row.budget / maxVal) * 100)}%`,
+                                    backgroundColor: BUDGET_LIMIT_COLOR,
+                                  }}
+                                />
+                              </div>
+                              <span className="shrink-0 font-numeric tabular-nums text-on-surface-variant">
+                                {CURRENCY_SYMBOL}
+                                {formatCurrency(row.budget)}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2 text-xs">
+                              <span className="w-[4.5rem] shrink-0 text-on-surface-variant">{UI_TEXT.ACTUAL_SPENT}</span>
+                              <div className="h-2 min-w-0 flex-1 rounded-full bg-surface-high">
+                                <div
+                                  className="h-full rounded-full"
+                                  style={{
+                                    width: `${Math.min(100, (row.actual / maxVal) * 100)}%`,
+                                    backgroundColor: row.over ? OVER_BUDGET_COLOR : ACTUAL_SPENT_COLOR,
+                                  }}
+                                />
+                              </div>
+                              <span className="shrink-0 font-numeric tabular-nums text-on-surface-variant">
+                                {CURRENCY_SYMBOL}
+                                {formatCurrency(row.actual)}
+                              </span>
+                            </div>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <div className="hidden h-64 w-full md:block md:h-80">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={budgetVsActual} margin={{ ...CHART_CONFIG.MARGIN, left: 0 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke={CHART_THEME_COLORS.GRID} vertical={false} />
@@ -895,9 +954,9 @@ export function AnalyticsScreen() {
               )}
             </section>
 
-            <section className="flex flex-col rounded-2xl border border-white/60 bg-white/80 p-4 shadow-card backdrop-blur-sm md:p-5">
+            <section className="flex flex-col rounded-2xl border border-white/60 bg-card/80 p-4 shadow-card backdrop-blur-sm md:p-5">
               <h3 className="text-base font-semibold text-brand-deep md:text-lg">{UI_TEXT.EXPENSE_FORECAST}</h3>
-              <p className="mb-4 text-sm text-gray-500">{UI_TEXT.EXPENSE_FORECAST_SUBTITLE}</p>
+              <p className="mb-4 text-sm text-on-surface-variant">{UI_TEXT.EXPENSE_FORECAST_SUBTITLE}</p>
               <div className="min-h-[180px] flex-1">
                 <ResponsiveContainer width="100%" height={180}>
                   <AreaChart data={expenseForecast} margin={{ top: 16, right: 12, left: 0, bottom: 0 }}>
@@ -961,14 +1020,14 @@ export function AnalyticsScreen() {
                   <LightbulbIcon className="h-4 w-4" />
                   <span className="text-sm font-bold">{UI_TEXT.INSIGHT}</span>
                 </div>
-                <p className="text-xs leading-relaxed text-gray-600">{insight}</p>
+                <p className="text-xs leading-relaxed text-on-surface-variant">{insight}</p>
               </div>
             </section>
           </div>
 
           {/* Bottom row */}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <section className="rounded-2xl border border-white/60 bg-white/80 p-4 shadow-card backdrop-blur-sm md:p-5">
+            <section className="rounded-2xl border border-white/60 bg-card/80 p-4 shadow-card backdrop-blur-sm md:p-5">
               <h3 className="mb-4 text-base font-semibold text-brand-deep md:text-lg">
                 {UI_TEXT.CATEGORY_DISTRIBUTION}
               </h3>
@@ -980,22 +1039,22 @@ export function AnalyticsScreen() {
                   spent={current.totalExpense}
                   limit={budgetLimit || current.totalExpense || 1}
                   formatCurrency={formatCurrency}
-                  activeLabel={activeTooltip}
+                  onCategoryClick={navigateToCategory}
                   className="border-0 bg-transparent p-0 shadow-none"
                 />
               )}
             </section>
 
-            <section className="rounded-2xl border border-white/60 bg-white/80 p-4 shadow-card backdrop-blur-sm md:p-5">
+            <section className="rounded-2xl border border-white/60 bg-card/80 p-4 shadow-card backdrop-blur-sm md:p-5">
               <h3 className="mb-4 text-base font-semibold text-brand-deep md:text-lg">{UI_TEXT.CRITICAL_ALERTS}</h3>
               {criticalAlerts.length === 0 ? (
-                <p className="py-8 text-center text-sm text-gray-400">{UI_TEXT.NO_CRITICAL_ALERTS}</p>
+                <p className="py-8 text-center text-sm text-on-surface-variant">{UI_TEXT.NO_CRITICAL_ALERTS}</p>
               ) : (
                 <ul className="space-y-2">
                   {criticalAlerts.map((alert) => (
                     <li
                       key={alert.id}
-                      className="flex gap-3 rounded-xl border border-transparent p-3 transition-colors hover:border-gray-100 hover:bg-surface-low"
+                      className="flex gap-3 rounded-xl border border-transparent p-3 transition-colors hover:border-outline-variant/60 hover:bg-surface-low"
                     >
                       <span
                         className={cn(
@@ -1014,7 +1073,7 @@ export function AnalyticsScreen() {
                       </span>
                       <div className="min-w-0 flex-1">
                         <h4 className="text-sm font-bold text-brand-deep">{alert.title}</h4>
-                        <p className="mt-0.5 text-xs leading-relaxed text-gray-500">{alert.message}</p>
+                        <p className="mt-0.5 text-xs leading-relaxed text-on-surface-variant">{alert.message}</p>
                       </div>
                     </li>
                   ))}
@@ -1071,7 +1130,7 @@ export function AnalyticsScreen() {
             spent={current.totalExpense}
             limit={budgetLimit || current.totalExpense || 1}
             formatCurrency={formatCurrency}
-            activeLabel={activeTooltip}
+            onCategoryClick={navigateToCategory}
           />
 
           <div className="flex items-center justify-between gap-2">
@@ -1079,13 +1138,18 @@ export function AnalyticsScreen() {
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium text-gray-500 hover:bg-surface-low"
+                onClick={() => setBudgetSortDesc((v) => !v)}
+                aria-pressed={budgetSortDesc}
+                aria-label={budgetSortDesc ? DESIGN_SYSTEM_UI.SORT_DESC : DESIGN_SYSTEM_UI.SORT_ASC}
+                className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium text-on-surface-variant hover:bg-surface-low"
               >
-                <FilterListIcon className="h-4 w-4" />
+                <FilterListIcon className="h-4 w-4" aria-hidden />
                 {UI_TEXT.SORT}
                 <span className="inline-flex flex-col leading-none text-[10px]" aria-hidden>
-                  <ArrowUpwardIcon className="h-2.5 w-2.5" />
-                  <ArrowDownwardIcon className="h-2.5 w-2.5 -mt-0.5" />
+                  <ArrowUpwardIcon className={cn("h-2.5 w-2.5", !budgetSortDesc && "text-primary-main")} />
+                  <ArrowDownwardIcon
+                    className={cn("h-2.5 w-2.5 -mt-0.5", budgetSortDesc && "text-primary-main")}
+                  />
                 </span>
               </button>
               <Button
@@ -1105,9 +1169,7 @@ export function AnalyticsScreen() {
             <EmptyState title={UI_TEXT.NO_BUDGETS} />
           ) : (
             <ul className="space-y-3">
-              {budgets
-                .filter((b) => !searchLower || b.category.toLowerCase().includes(searchLower))
-                .map((b, i) => (
+              {budgetsForList.map((b, i) => (
                   <li key={b.id}>
                     <BudgetItemCard
                       category={b.category}
@@ -1137,11 +1199,11 @@ export function AnalyticsScreen() {
 
       {tab === "income" && (
         <>
-          <div className="rounded-card bg-white p-4 shadow-card md:p-5">
+          <div className="rounded-card bg-card p-4 shadow-card md:p-5">
             <div className="mb-3 flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
                 <h3 className="text-sm font-semibold text-brand-deep md:text-base">{UI_TEXT.INCOME_ANALYTICS}</h3>
-                <HelpOutlineIcon className="h-4 w-4 text-gray-400" aria-hidden />
+                <HelpOutlineIcon className="h-4 w-4 text-on-surface-variant" aria-hidden />
               </div>
               <PeriodPicker variant="chip" align="right" />
             </div>
@@ -1219,7 +1281,7 @@ export function AnalyticsScreen() {
             }))}
           />
 
-          <div className="rounded-card bg-white px-4 shadow-card">
+          <div className="rounded-card bg-card px-4 shadow-card">
             {incomeRows.length === 0 ? (
               <EmptyState title={UI_TEXT.NO_TRANSACTIONS} />
             ) : (
@@ -1245,11 +1307,11 @@ export function AnalyticsScreen() {
 
       {tab === "outcome" && (
         <>
-          <div className="rounded-card bg-white p-4 shadow-card md:p-5">
+          <div className="rounded-card bg-card p-4 shadow-card md:p-5">
             <div className="mb-3 flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
                 <h3 className="text-sm font-semibold text-brand-deep md:text-base">{UI_TEXT.OUTCOME_ANALYTICS}</h3>
-                <HelpOutlineIcon className="h-4 w-4 text-gray-400" aria-hidden />
+                <HelpOutlineIcon className="h-4 w-4 text-on-surface-variant" aria-hidden />
               </div>
               <PeriodPicker variant="chip" align="right" />
             </div>
@@ -1302,10 +1364,20 @@ export function AnalyticsScreen() {
                       formatCurrencyForChart(typeof value === "number" ? value : Number(value) || 0)
                     }
                   />
-                  <Bar dataKey="expense" radius={[8, 8, 0, 0]} name={UI_TEXT.EXPENSE} maxBarSize={36}>
+                  <Bar
+                    dataKey="expense"
+                    radius={[8, 8, 0, 0]}
+                    name={UI_TEXT.EXPENSE}
+                    maxBarSize={36}
+                    cursor="pointer"
+                    onClick={(bar) => {
+                      const row = bar?.payload as { key?: string } | undefined;
+                      if (row?.key) handleTrendMonthKey(row.key);
+                    }}
+                  >
                     {expenseTrend.map((entry) => (
                       <Cell
-                        key={entry.label}
+                        key={entry.key}
                         fill={
                           entry.label === highlightMonthLabel ? "url(#outcomeBarGrad)" : CHART_THEME_COLORS.MUTED_BAR
                         }
@@ -1322,10 +1394,10 @@ export function AnalyticsScreen() {
             spent={current.totalExpense}
             limit={budgetLimit || current.totalExpense || 1}
             formatCurrency={formatCurrency}
-            activeLabel={activeTooltip}
+            onCategoryClick={navigateToCategory}
           />
 
-          <div className="rounded-card bg-white px-4 shadow-card">
+          <div className="rounded-card bg-card px-4 shadow-card">
             {outcomeRows.length === 0 ? (
               <EmptyState title={UI_TEXT.NO_SPENDING_DATA} />
             ) : (

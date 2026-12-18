@@ -3,6 +3,7 @@ import customParseFormat from "dayjs/plugin/customParseFormat";
 
 import {
   COLUMN_MAPPING_PATTERNS,
+  STATEMENT_CARD_NARRATION_PATTERN,
   TRANSACTION_CODE_PATTERNS,
   TRANSACTION_MODES,
   TRANSACTION_TYPES,
@@ -188,7 +189,12 @@ export function detectTransactionMode(description: string): string {
   if (TRANSACTION_CODE_PATTERNS.NEFT.test(desc)) return TRANSACTION_MODES.NEFT;
   if (TRANSACTION_CODE_PATTERNS.IMPS.test(desc)) return TRANSACTION_MODES.IMPS;
   if (TRANSACTION_CODE_PATTERNS.RTGS.test(desc)) return TRANSACTION_MODES.RTGS;
-  if (TRANSACTION_CODE_PATTERNS.VPS.test(desc) || desc.includes("CARD")) {
+  // Card before vague "CARD" substring checks — POS / Amex / CC statement lines.
+  if (
+    TRANSACTION_CODE_PATTERNS.VPS.test(desc) ||
+    desc.includes("CARD") ||
+    STATEMENT_CARD_NARRATION_PATTERN.test(description)
+  ) {
     return TRANSACTION_MODES.CARD;
   }
   if (

@@ -64,6 +64,8 @@ export const IMPORT_SKIP_REASONS = {
   DESELECTED: "deselected_by_user",
   INVALID_ROW: "invalid_row",
   EMPTY_BATCH: "empty_after_filter",
+  /** Hard duplicate vs ledger or in-batch — never imported. */
+  DUPLICATE: "hard_duplicate",
 } as const;
 
 export const IMPORT_STREAM_UI = {

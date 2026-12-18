@@ -20,7 +20,9 @@ export interface DonutChartCardProps {
   limit: number;
   formatCurrency: (n: number) => string;
   className?: string;
+  /** @deprecated No longer used — center label shows spend vs limit. */
   activeLabel?: string | null;
+  onCategoryClick?: (category: string) => void;
 }
 
 const RADIAN = Math.PI / 180;
@@ -72,7 +74,7 @@ export function DonutChartCard({
   limit,
   formatCurrency,
   className,
-  activeLabel,
+  onCategoryClick,
 }: DonutChartCardProps) {
   const data = slices.map((s, i) => ({
     ...s,
@@ -82,7 +84,7 @@ export function DonutChartCard({
   const total = data.reduce((a, s) => a + s.value, 0) || 1;
 
   return (
-    <div className={cn("rounded-card bg-white p-4 shadow-card", className)}>
+    <div className={cn("rounded-card bg-card p-4 shadow-card", className)}>
       <div className="relative mx-auto h-64 w-full max-w-[300px]">
         <ResponsiveContainer width="100%" height="100%">
           <PieChart margin={{ top: 8, right: 8, bottom: 8, left: 8 }}>
@@ -98,6 +100,15 @@ export function DonutChartCard({
               strokeWidth={1}
               label={exteriorPercentLabel}
               labelLine={false}
+              style={onCategoryClick ? { cursor: "pointer" } : undefined}
+              onClick={
+                onCategoryClick
+                  ? (_, index) => {
+                      const slice = data[index];
+                      if (slice?.name) onCategoryClick(slice.name);
+                    }
+                  : undefined
+              }
             >
               {data.map((entry) => (
                 <Cell
@@ -111,37 +122,48 @@ export function DonutChartCard({
         </ResponsiveContainer>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
           <p className="text-2xl font-bold tabular-nums tracking-tight text-brand-deep">{pct}%</p>
-          <p className="mt-0.5 text-xs font-medium text-gray-400">
+          <p className="mt-0.5 text-xs font-medium text-on-surface-variant">
             {UI_TEXT.YOUVE_SPENT}
           </p>
           <p className="mt-0.5 text-lg font-bold tabular-nums tracking-tight text-brand-deep">
             {CURRENCY_SYMBOL}
             {formatCurrency(spent)}
           </p>
-          <p className="text-xs text-gray-400">
+          <p className="text-xs text-on-surface-variant">
             {UI_TEXT.OF} {CURRENCY_SYMBOL}
             {formatCurrency(limit)}
           </p>
         </div>
-        {activeLabel && (
-          <div className="absolute left-1/2 top-4 z-10 -translate-x-1/2 rounded-full bg-primary-light px-2.5 py-1 text-[10px] font-medium text-white shadow-md">
-            {activeLabel}
-          </div>
-        )}
       </div>
 
       <ul className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2.5 sm:grid-cols-3">
         {data.map((s) => (
-          <li key={s.name} className="flex items-center gap-2 text-xs text-gray-600">
-            <span
-              className="h-2.5 w-2.5 shrink-0 rounded-sm"
-              style={{ backgroundColor: s.color }}
-              aria-hidden
-            />
-            <span className="truncate font-medium">{s.name}</span>
-            <span className="sr-only">
-              {Math.round((s.value / total) * 100)}%
-            </span>
+          <li key={s.name}>
+            {onCategoryClick ? (
+              <button
+                type="button"
+                onClick={() => onCategoryClick(s.name)}
+                className="flex w-full items-center gap-2 rounded-lg px-1 py-0.5 text-left text-xs text-on-surface-variant transition-colors hover:bg-surface-low hover:text-brand-deep"
+              >
+                <span
+                  className="h-2.5 w-2.5 shrink-0 rounded-sm"
+                  style={{ backgroundColor: s.color }}
+                  aria-hidden
+                />
+                <span className="truncate font-medium">{s.name}</span>
+                <span className="sr-only">{Math.round((s.value / total) * 100)}%</span>
+              </button>
+            ) : (
+              <span className="flex items-center gap-2 text-xs text-on-surface-variant">
+                <span
+                  className="h-2.5 w-2.5 shrink-0 rounded-sm"
+                  style={{ backgroundColor: s.color }}
+                  aria-hidden
+                />
+                <span className="truncate font-medium">{s.name}</span>
+                <span className="sr-only">{Math.round((s.value / total) * 100)}%</span>
+              </span>
+            )}
           </li>
         ))}
       </ul>

@@ -45,18 +45,18 @@ export function BalanceCard({
         className,
       )}
     >
-      <div className="pointer-events-none absolute -right-8 -top-8 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
+      <div className="pointer-events-none absolute -right-8 -top-8 h-40 w-40 rounded-full bg-card/10 blur-2xl" />
       <div className="pointer-events-none absolute -bottom-10 left-10 h-32 w-32 rounded-full bg-[#00Dbe9]/10 blur-2xl" />
 
       <div className="relative flex items-center justify-between">
         <button
           type="button"
-          className="inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-1.5 text-xs font-medium backdrop-blur-sm"
+          className="inline-flex items-center gap-1 rounded-full bg-card/15 px-3 py-1.5 text-xs font-medium backdrop-blur-sm"
         >
           {UI_TEXT.MAIN_ACCOUNT}
           <KeyboardArrowDownIcon className="h-4 w-4" />
         </button>
-        <button type="button" className="rounded-full p-1.5 hover:bg-white/10" aria-label="More">
+        <button type="button" className="rounded-full p-1.5 hover:bg-card/10" aria-label="More">
           <MoreHorizIcon className="h-5 w-5" />
         </button>
       </div>
@@ -71,7 +71,7 @@ export function BalanceCard({
             <button
               type="button"
               onClick={onToggleHidden}
-              className="rounded-full p-1.5 text-white/70 hover:bg-white/10 hover:text-white"
+              className="rounded-full p-1.5 text-white/70 hover:bg-card/10 hover:text-white"
               aria-label={hidden ? "Show balance" : "Hide balance"}
             >
               {hidden ? (

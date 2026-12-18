@@ -5,10 +5,14 @@ import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 
-import { APP_LOGO_ALT, APP_LOGO_SRC, APP_NAME, UI_TEXT } from "@constants";
+import { APP_LOGO_ALT, APP_LOGO_SRC, APP_NAME, RESPONSIVE, UI_TEXT } from "@constants";
+
+import { VisibilityIcon, VisibilityOffIcon } from "@components/icons";
 
 import { useAuth } from "@context/AuthContext";
+import { cn } from "@utils/cn";
 import { showError, showSuccess } from "@utils/toast";
+import { authNotConfiguredUserMessage } from "@utils/userFacingMessage";
 
 import { getAuthErrorMessage } from "@/lib/auth-errors";
 
@@ -18,22 +22,54 @@ interface AuthFormProps {
   mode: AuthMode;
 }
 
+type FieldErrors = {
+  name?: string;
+  email?: string;
+  password?: string;
+};
+
 const INPUT_CLASSES =
   "w-full rounded-xl border border-outline-variant bg-card px-3 py-2.5 text-sm text-brand-deep outline-none transition placeholder:text-outline focus:border-primary-main focus:ring-2 focus:ring-primary-main/20";
+
+const INPUT_ERROR_CLASSES = "border-expense focus:border-expense focus:ring-expense/20";
+
+function isValidEmail(value: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+}
 
 export default function AuthForm({ mode }: AuthFormProps) {
   const { isConfigured, signIn, signUp, signInWithGoogle } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [loading, setLoading] = useState(false);
 
   const isSignUp = mode === "signup";
 
+  const validateFields = (): boolean => {
+    const next: FieldErrors = {};
+    if (isSignUp && !name.trim()) {
+      next.name = UI_TEXT.AUTH_VALIDATION_NAME_REQUIRED;
+    }
+    if (!email.trim()) {
+      next.email = UI_TEXT.AUTH_VALIDATION_EMAIL_REQUIRED;
+    } else if (!isValidEmail(email)) {
+      next.email = UI_TEXT.AUTH_VALIDATION_EMAIL_INVALID;
+    }
+    if (!password.trim()) {
+      next.password = UI_TEXT.AUTH_VALIDATION_PASSWORD_REQUIRED;
+    } else if (password.length < 6) {
+      next.password = UI_TEXT.AUTH_VALIDATION_PASSWORD_MIN;
+    }
+    setFieldErrors(next);
+    return Object.keys(next).length === 0;
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim() || !password.trim()) return;
-    if (isSignUp && !name.trim()) return;
+    if (!validateFields()) return;
     setLoading(true);
     try {
       if (isSignUp) {
@@ -54,7 +90,6 @@ export default function AuthForm({ mode }: AuthFormProps) {
     setLoading(true);
     try {
       const user = await signInWithGoogle();
-      // null = redirect flow started (page will navigate to Google).
       if (user) {
         showSuccess(UI_TEXT.AUTH_SUCCESS_SIGNED_IN);
       }
@@ -62,8 +97,9 @@ export default function AuthForm({ mode }: AuthFormProps) {
       showError(getAuthErrorMessage(err));
       setLoading(false);
     }
-    // Keep loading=true during redirect so the button stays disabled until unload.
   };
+
+  const notConfiguredMessage = authNotConfiguredUserMessage();
 
   return (
     <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-surface px-4 py-10">
@@ -91,11 +127,32 @@ export default function AuthForm({ mode }: AuthFormProps) {
 
         {!isConfigured && (
           <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-center text-sm text-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
-            {UI_TEXT.AUTH_ERROR_NOT_CONFIGURED}
+            {notConfiguredMessage}
           </p>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <button
+          type="button"
+          onClick={handleGoogle}
+          disabled={loading || !isConfigured}
+          className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-outline-variant/80 bg-card px-4 py-3 text-sm font-semibold text-brand-deep shadow-sm transition hover:border-primary-main/30 hover:bg-primary-soft/40 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          <svg className="h-5 w-5" viewBox="0 0 24 24" aria-hidden>
+            <path
+              fill="#EA4335"
+              d="M12 10.2v3.6h5.1c-.2 1.2-1.5 3.6-5.1 3.6-3.1 0-5.6-2.5-5.6-5.6S8.9 6.2 12 6.2c1.8 0 3 .7 3.7 1.4l2.5-2.4C16.8 3.8 14.6 2.8 12 2.8 6.9 2.8 2.8 6.9 2.8 12S6.9 21.2 12 21.2c5.5 0 9.1-3.9 9.1-9.3 0-.6-.1-1.1-.2-1.7H12z"
+            />
+          </svg>
+          {UI_TEXT.AUTH_CONTINUE_WITH_GOOGLE}
+        </button>
+
+        <div className="my-5 flex items-center gap-3">
+          <div className="h-px flex-1 bg-outline-variant" />
+          <span className="text-xs uppercase tracking-wide text-on-surface-variant">{UI_TEXT.AUTH_OR_CONTINUE_WITH_EMAIL}</span>
+          <div className="h-px flex-1 bg-outline-variant" />
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           {isSignUp && (
             <div>
               <label htmlFor="auth-name" className="mb-1 block text-sm font-medium text-brand-deep">
@@ -105,12 +162,21 @@ export default function AuthForm({ mode }: AuthFormProps) {
                 id="auth-name"
                 type="text"
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (fieldErrors.name) setFieldErrors((prev) => ({ ...prev, name: undefined }));
+                }}
                 placeholder={UI_TEXT.AUTH_NAME_PLACEHOLDER}
-                className={INPUT_CLASSES}
+                className={cn(INPUT_CLASSES, fieldErrors.name && INPUT_ERROR_CLASSES)}
                 autoComplete="name"
-                required
+                aria-invalid={Boolean(fieldErrors.name)}
+                aria-describedby={fieldErrors.name ? "auth-name-error" : undefined}
               />
+              {fieldErrors.name ? (
+                <p id="auth-name-error" className="mt-1 text-xs text-expense" role="alert">
+                  {fieldErrors.name}
+                </p>
+              ) : null}
             </div>
           )}
           <div>
@@ -121,28 +187,62 @@ export default function AuthForm({ mode }: AuthFormProps) {
               id="auth-email"
               type="email"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: undefined }));
+              }}
               placeholder={UI_TEXT.AUTH_EMAIL_PLACEHOLDER}
-              className={INPUT_CLASSES}
+              className={cn(INPUT_CLASSES, fieldErrors.email && INPUT_ERROR_CLASSES)}
               autoComplete="email"
-              required
+              aria-invalid={Boolean(fieldErrors.email)}
+              aria-describedby={fieldErrors.email ? "auth-email-error" : undefined}
             />
+            {fieldErrors.email ? (
+              <p id="auth-email-error" className="mt-1 text-xs text-expense" role="alert">
+                {fieldErrors.email}
+              </p>
+            ) : null}
           </div>
           <div>
             <label htmlFor="auth-password" className="mb-1 block text-sm font-medium text-brand-deep">
               {UI_TEXT.PASSWORD}
             </label>
-            <input
-              id="auth-password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder={UI_TEXT.AUTH_PASSWORD_HINT}
-              className={INPUT_CLASSES}
-              autoComplete={isSignUp ? "new-password" : "current-password"}
-              minLength={6}
-              required
-            />
+            <div className="relative">
+              <input
+                id="auth-password"
+                type={showPassword ? "text" : "password"}
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (fieldErrors.password) setFieldErrors((prev) => ({ ...prev, password: undefined }));
+                }}
+                placeholder={UI_TEXT.AUTH_PASSWORD_HINT}
+                className={cn(INPUT_CLASSES, "pr-11", fieldErrors.password && INPUT_ERROR_CLASSES)}
+                autoComplete={isSignUp ? "new-password" : "current-password"}
+                aria-invalid={Boolean(fieldErrors.password)}
+                aria-describedby={fieldErrors.password ? "auth-password-error" : undefined}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                className={cn(
+                  RESPONSIVE.TOUCH_TARGET_CLASS,
+                  "absolute right-1 top-1/2 inline-flex -translate-y-1/2 items-center justify-center rounded-lg text-on-surface-variant hover:bg-surface-low hover:text-brand-deep",
+                )}
+                aria-label={showPassword ? UI_TEXT.AUTH_HIDE_PASSWORD : UI_TEXT.AUTH_SHOW_PASSWORD}
+              >
+                {showPassword ? (
+                  <VisibilityOffIcon className="h-5 w-5" aria-hidden />
+                ) : (
+                  <VisibilityIcon className="h-5 w-5" aria-hidden />
+                )}
+              </button>
+            </div>
+            {fieldErrors.password ? (
+              <p id="auth-password-error" className="mt-1 text-xs text-expense" role="alert">
+                {fieldErrors.password}
+              </p>
+            ) : null}
           </div>
 
           <button
@@ -153,27 +253,6 @@ export default function AuthForm({ mode }: AuthFormProps) {
             {loading ? UI_TEXT.LOADING : isSignUp ? UI_TEXT.SIGN_UP : UI_TEXT.SIGN_IN}
           </button>
         </form>
-
-        <div className="my-5 flex items-center gap-3">
-          <div className="h-px flex-1 bg-outline-variant" />
-          <span className="text-xs uppercase tracking-wide text-on-surface-variant">{UI_TEXT.AUTH_OR}</span>
-          <div className="h-px flex-1 bg-outline-variant" />
-        </div>
-
-        <button
-          type="button"
-          onClick={handleGoogle}
-          disabled={loading || !isConfigured}
-          className="flex w-full items-center justify-center gap-2 rounded-xl border border-outline-variant bg-card px-4 py-2.5 text-sm font-medium text-brand-deep transition hover:bg-surface-low disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden>
-            <path
-              fill="#EA4335"
-              d="M12 10.2v3.6h5.1c-.2 1.2-1.5 3.6-5.1 3.6-3.1 0-5.6-2.5-5.6-5.6S8.9 6.2 12 6.2c1.8 0 3 .7 3.7 1.4l2.5-2.4C16.8 3.8 14.6 2.8 12 2.8 6.9 2.8 2.8 6.9 2.8 12S6.9 21.2 12 21.2c5.5 0 9.1-3.9 9.1-9.3 0-.6-.1-1.1-.2-1.7H12z"
-            />
-          </svg>
-          {UI_TEXT.AUTH_CONTINUE_WITH_GOOGLE}
-        </button>
 
         <p className="mt-6 text-center text-sm text-on-surface-variant">
           {isSignUp ? UI_TEXT.AUTH_HAVE_ACCOUNT : UI_TEXT.AUTH_NO_ACCOUNT}{" "}

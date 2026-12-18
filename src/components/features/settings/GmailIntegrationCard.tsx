@@ -8,6 +8,7 @@ import { CheckCircleIcon, CloudUploadIcon, WarningIcon } from "@components/icons
 
 import { useGmailIntegration } from "@hooks/useGmailIntegration";
 import { useAppSelector } from "@store/hooks";
+import { gmailOAuthNotConfiguredHint } from "@utils/userFacingMessage";
 
 export function GmailIntegrationCard() {
   const userId = useAppSelector((s) => s.auth.user?.uid) || GMAIL_DEFAULTS.DEFAULT_USER_ID;
@@ -73,9 +74,7 @@ export function GmailIntegrationCard() {
       {!isConfigured && (
         <div className="mt-3 flex items-center gap-2 rounded-lg bg-amber-50 p-2 text-[11px] text-amber-800">
           <WarningIcon className="h-3.5 w-3.5 shrink-0 text-warning" />
-          <span>
-            Requires <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> in <code>.env.local</code>.
-          </span>
+          <span>{gmailOAuthNotConfiguredHint()}</span>
         </div>
       )}
     </div>

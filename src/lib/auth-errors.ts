@@ -1,5 +1,7 @@
 import { UI_TEXT } from "@constants";
 
+import { authNotConfiguredUserMessage } from "@utils/userFacingMessage";
+
 function asAuthError(error: unknown): { code?: string; message?: string } {
   if (error && typeof error === "object") {
     const e = error as { code?: unknown; message?: unknown };
@@ -45,7 +47,7 @@ export function getAuthErrorMessage(error: unknown): string {
       return UI_TEXT.AUTH_ERROR_NETWORK;
     case "auth/argument-error":
     case "auth/invalid-api-key":
-      return UI_TEXT.AUTH_ERROR_NOT_CONFIGURED;
+      return authNotConfiguredUserMessage();
     default:
       if (code?.startsWith("auth/")) {
         return message || UI_TEXT.AUTH_ERROR_REDIRECT_FAILED;

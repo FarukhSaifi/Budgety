@@ -2,24 +2,30 @@
 
 import { useMemo, useState } from "react";
 
-import { CURRENCY_SYMBOL, DATE_CONSTANTS, UI_TEXT } from "@constants";
+import {
+  CURRENCY_SYMBOL,
+  DATE_CONSTANTS,
+  DESIGN_SYSTEM_UI,
+  PAGE_LAYOUT,
+  RESPONSIVE,
+  UI_TEXT,
+} from "@constants";
 
-import { Button, ConfirmDialog, EmptyState } from "@common";
+import { Button, ConfirmDialog, EmptyState, PageHeader } from "@common";
 
 import {
   AddIcon,
-  ArrowBackIcon,
   ArrowForwardIcon,
   CalendarMonthIcon,
   EventRepeatIcon,
   SearchIcon,
 } from "@components/icons";
 
-import { useAppNavigation } from "@hooks/useAppNavigation";
 import { useCurrencyFormatter } from "@hooks/useCurrencyFormatter";
 import { useAppDispatch, useAppSelector } from "@store/hooks";
 import { deleteBill, markBillPaid } from "@store/slices/billsSlice";
 import { deleteRecurring } from "@store/slices/recurringSlice";
+import { cn } from "@utils/cn";
 import { showError, showSuccess } from "@utils/toast";
 
 import type { Bill, RecurringTransaction } from "@/types";
@@ -45,7 +51,6 @@ import { RecurringModal } from "./RecurringModal";
 
 export function BillsScreen() {
   const dispatch = useAppDispatch();
-  const navigateToTab = useAppNavigation();
   const userId = useAppSelector((s) => s.auth.user?.uid);
   const bills = useAppSelector((s) => s.bills.items);
   const recurring = useAppSelector((s) => s.recurring.items);
@@ -145,29 +150,25 @@ export function BillsScreen() {
   };
 
   return (
-    <div className="relative mx-auto max-w-6xl pb-36 md:pb-0">
-      {/* Mobile header */}
-      <header className="sticky top-0 z-20 -mx-margin-mobile mb-0 flex items-center justify-between gap-3 border-b border-surface-high bg-surface/90 px-margin-mobile py-3 backdrop-blur-md md:hidden">
-        <button
-          type="button"
-          onClick={() => navigateToTab("overview")}
-          className="flex h-10 w-10 items-center justify-center rounded-full bg-surface-container transition-transform active:scale-95"
-          aria-label={UI_TEXT.CLOSE}
-        >
-          <ArrowBackIcon className="h-5 w-5 text-brand-deep" />
-        </button>
-        <h1 className="text-lg font-bold tracking-tight text-brand-deep">
-          {UI_TEXT.BILLS_AND_RECURRING}
-        </h1>
-        <button
-          type="button"
-          onClick={() => setSearchOpen((v) => !v)}
-          className="flex h-10 w-10 items-center justify-center rounded-full transition-colors hover:bg-surface-container"
-          aria-label={UI_TEXT.SEARCH_LABEL}
-        >
-          <SearchIcon className="h-5 w-5 text-gray-500" />
-        </button>
-      </header>
+    <div className={cn("relative mx-auto pb-36 md:pb-0", PAGE_LAYOUT.MAX_WIDTH_CLASS, PAGE_LAYOUT.SECTION_GAP_CLASS)}>
+      <PageHeader
+        className="md:hidden"
+        title={UI_TEXT.BILLS_AND_RECURRING}
+        trailing={
+          <button
+            type="button"
+            onClick={() => setSearchOpen((v) => !v)}
+            className={cn(
+              RESPONSIVE.TOUCH_TARGET_CLASS,
+              "inline-flex items-center justify-center rounded-full transition-colors hover:bg-surface-container",
+            )}
+            aria-label={UI_TEXT.SEARCH_LABEL}
+            aria-pressed={searchOpen}
+          >
+            <SearchIcon className="h-5 w-5 text-on-surface-variant" />
+          </button>
+        }
+      />
 
       {/* Desktop header */}
       <div className="mb-5 hidden items-end justify-between gap-3 md:flex">
@@ -175,7 +176,7 @@ export function BillsScreen() {
           <h2 className="text-2xl font-bold tracking-tight text-brand-deep">
             {UI_TEXT.BILLS_AND_RECURRING}
           </h2>
-          <p className="text-sm text-gray-500">{UI_TEXT.PAYMENTS_CALENDAR}</p>
+          <p className="text-sm text-on-surface-variant">{UI_TEXT.PAYMENTS_CALENDAR}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button
@@ -214,7 +215,7 @@ export function BillsScreen() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={UI_TEXT.SEARCH_BILLS}
-            className="w-full rounded-xl border border-surface-high bg-white px-4 py-2.5 text-sm text-brand-deep outline-none ring-primary-main/30 placeholder:text-gray-400 focus:ring-2"
+            className="w-full rounded-xl border border-surface-high bg-card px-4 py-2.5 text-sm text-brand-deep outline-none ring-primary-main/30 placeholder:text-on-surface-variant focus:ring-2"
             autoFocus
           />
         </div>
@@ -223,21 +224,21 @@ export function BillsScreen() {
       {/* Desktop search */}
       <div className="mb-4 hidden md:block">
         <div className="relative max-w-sm">
-          <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+          <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-on-surface-variant" />
           <input
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={UI_TEXT.SEARCH_BILLS}
-            className="w-full rounded-xl border border-surface-high bg-white py-2.5 pl-10 pr-4 text-sm text-brand-deep outline-none ring-primary-main/30 placeholder:text-gray-400 focus:ring-2"
+            className="w-full rounded-xl border border-surface-high bg-card py-2.5 pl-10 pr-4 text-sm text-brand-deep outline-none ring-primary-main/30 placeholder:text-on-surface-variant focus:ring-2"
           />
         </div>
       </div>
 
       {/* Desktop total due summary */}
-      <div className="mb-5 hidden items-center justify-between gap-4 rounded-2xl border border-white/60 bg-white/90 p-5 shadow-card md:flex">
+      <div className="mb-5 hidden items-center justify-between gap-4 rounded-card border border-outline-variant/60 bg-card p-card-pad shadow-card md:flex">
         <div>
-          <h3 className="text-base font-medium text-gray-500">
+          <h3 className="text-base font-medium text-on-surface-variant">
             {UI_TEXT.TOTAL_DUE_THIS_MONTH}
           </h3>
           <p className="mt-1 text-3xl font-bold tracking-tight text-primary-main md:text-4xl">
@@ -365,7 +366,7 @@ export function BillsScreen() {
               <h3 className="flex items-center gap-2 text-sm font-bold text-brand-deep">
                 <EventRepeatIcon className="h-4 w-4 text-primary-main" />
                 {UI_TEXT.RECURRING}
-                <span className="rounded-full bg-surface-container px-2 py-0.5 text-xs font-medium text-gray-500">
+                <span className="rounded-full bg-surface-container px-2 py-0.5 text-xs font-medium text-on-surface-variant">
                   {recurring.length}
                 </span>
               </h3>
@@ -383,9 +384,23 @@ export function BillsScreen() {
             </div>
 
             {recurring.length === 0 ? (
-              <EmptyState title={UI_TEXT.NO_RECURRING_TRANSACTIONS} />
+              <EmptyState
+                title={UI_TEXT.NO_RECURRING_TRANSACTIONS}
+                action={
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingRecurring(null);
+                      setRecurringModalOpen(true);
+                    }}
+                    className="inline-flex min-h-11 items-center rounded-lg bg-primary-main px-4 text-sm font-semibold text-white"
+                  >
+                    {DESIGN_SYSTEM_UI.ADD_RECURRING_CTA}
+                  </button>
+                }
+              />
             ) : (
-              <ul className="divide-y divide-gray-50 overflow-hidden rounded-2xl border border-white/60 bg-white shadow-card">
+              <ul className="divide-y divide-outline-variant/40 overflow-hidden rounded-card border border-outline-variant/60 bg-card shadow-card">
                 {recurring.map((r) => (
                   <li
                     key={r.id}
@@ -395,16 +410,17 @@ export function BillsScreen() {
                       <p className="truncate text-sm font-semibold text-brand-deep">
                         {r.description}
                       </p>
-                      <p className="text-xs text-gray-400">
+                      <p className="text-xs text-on-surface-variant">
                         {r.category} · {r.recurrence}
                       </p>
                     </div>
                     <span
                       className={
-                        "text-sm font-semibold " +
+                        "text-sm font-semibold tabular-nums " +
                         (r.type === "income" ? "text-income" : "text-expense")
                       }
                     >
+                      {r.type === "income" ? UI_TEXT.INCOME_SYMBOL : UI_TEXT.EXPENSE_SYMBOL}
                       {CURRENCY_SYMBOL}
                       {formatCurrency(r.amount)}
                     </span>

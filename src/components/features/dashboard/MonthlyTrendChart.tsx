@@ -1,19 +1,21 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
-import { CHART_CONFIG, DISPLAY_LIMITS, UI_TEXT } from "@constants";
+import { CHART_CONFIG, CURRENCY_SYMBOL, DISPLAY_LIMITS, FONT_NUMERIC, UI_TEXT, VIEW_PERIODS } from "@constants";
 
 import { DashboardWidget } from "@components/features/dashboard/DashboardWidget";
 
 import { useCurrencyFormatter } from "@hooks/useCurrencyFormatter";
+import { useUiPeriod } from "@hooks/useUiPeriod";
 import { useAppSelector } from "@store/hooks";
 import { exportChartData } from "@utils/exportUtils";
 import { buildRollingMonthTrend } from "@utils/periodFilter";
 
 import { CHART_THEME_COLORS } from "@/lib/theme";
+import type { ViewPeriod } from "@/types";
 
 const TOOLTIP_STYLE = {
   backgroundColor: "var(--color-card)",
@@ -28,6 +30,7 @@ interface MonthlyTrendChartProps {
 }
 
 type TrendDatum = {
+  key: string;
   label: string;
   Income: number;
   Expense: number;
@@ -36,16 +39,25 @@ type TrendDatum = {
 export default function MonthlyTrendChart({ className = "" }: MonthlyTrendChartProps) {
   const transactions = useAppSelector((s) => s.transactions.items);
   const { selectedMonth, selectedYear } = useAppSelector((s) => s.ui);
-  const { formatCurrencyForChart } = useCurrencyFormatter();
-  const [refreshKey, setRefreshKey] = useState(0);
-
-  // Rolling N-month income/expense bars (matches reference Monthly Trend)
+  const { setPeriod } = useUiPeriod();
+  const { formatCurrencyForChart, formatCompactCurrency } = useCurrencyFormatter();
   const chartData = useMemo((): TrendDatum[] => {
-    void refreshKey;
     return buildRollingMonthTrend(transactions, selectedMonth, selectedYear, DISPLAY_LIMITS.TREND_MONTHS).map(
-      ({ label, Income, Expense }) => ({ label, Income, Expense }),
+      ({ key, label, Income, Expense }) => ({ key, label, Income, Expense }),
     );
-  }, [transactions, selectedMonth, selectedYear, refreshKey]);
+  }, [transactions, selectedMonth, selectedYear]);
+
+  const handleMonthSelect = (key: string) => {
+    const [yearPart, monthPart] = key.split("-");
+    const year = Number(yearPart);
+    const month = Number(monthPart);
+    if (!year || !month) return;
+    setPeriod({
+      viewPeriod: VIEW_PERIODS.MONTHLY as ViewPeriod,
+      selectedMonth: month,
+      selectedYear: year,
+    });
+  };
 
   const handleExport = () => {
     const exportData = chartData.map((item) => ({
@@ -62,7 +74,6 @@ export default function MonthlyTrendChart({ className = "" }: MonthlyTrendChartP
   return (
     <DashboardWidget
       title={UI_TEXT.MONTHLY_TREND}
-      onRefresh={() => setRefreshKey((k) => k + 1)}
       onExport={handleExport}
       className={className}
     >
@@ -73,26 +84,44 @@ export default function MonthlyTrendChart({ className = "" }: MonthlyTrendChartP
       ) : (
         <div style={{ height: CHART_CONFIG.DEFAULT_CHART_HEIGHT }}>
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barGap={4}>
+            <BarChart
+              data={chartData}
+              margin={{
+                top: CHART_CONFIG.TREND_MARGIN.top,
+                right: CHART_CONFIG.TREND_MARGIN.right,
+                left: CHART_CONFIG.TREND_MARGIN.left,
+                bottom: CHART_CONFIG.TREND_MARGIN.bottom,
+              }}
+              barGap={4}
+            >
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={CHART_THEME_COLORS.GRID} />
               <XAxis
                 dataKey="label"
-                tick={{ fontSize: 11, fill: CHART_THEME_COLORS.TICK }}
+                tick={{
+                  fontSize: CHART_CONFIG.TICK_FONT_SIZE,
+                  fill: CHART_THEME_COLORS.TICK,
+                  fontFamily: FONT_NUMERIC.STACK,
+                }}
                 axisLine={false}
                 tickLine={false}
               />
               <YAxis
-                tickFormatter={formatCurrencyForChart}
-                tick={{ fontSize: 11, fill: CHART_THEME_COLORS.TICK }}
+                tickFormatter={(v) => `${CURRENCY_SYMBOL}${formatCompactCurrency(Number(v) || 0)}`}
+                tick={{
+                  fontSize: CHART_CONFIG.TICK_FONT_SIZE,
+                  fill: CHART_THEME_COLORS.TICK,
+                  fontFamily: FONT_NUMERIC.STACK,
+                }}
                 axisLine={false}
                 tickLine={false}
-                width={56}
+                width={CHART_CONFIG.Y_AXIS_WIDTH}
+                tickCount={CHART_CONFIG.Y_AXIS_TICK_COUNT}
               />
               <Tooltip
                 formatter={(value) => formatCurrencyForChart(Number(value))}
-                contentStyle={TOOLTIP_STYLE}
-                labelStyle={{ color: "var(--color-on-surface)" }}
-                itemStyle={{ color: "var(--color-on-surface-variant)" }}
+                contentStyle={{ ...TOOLTIP_STYLE, fontFamily: FONT_NUMERIC.STACK }}
+                labelStyle={{ color: "var(--color-on-surface)", fontFamily: "var(--font-sans)" }}
+                itemStyle={{ color: "var(--color-on-surface-variant)", fontFamily: FONT_NUMERIC.STACK }}
               />
               <Legend
                 iconType="circle"
@@ -102,8 +131,30 @@ export default function MonthlyTrendChart({ className = "" }: MonthlyTrendChartP
                   color: "var(--color-on-surface-variant)",
                 }}
               />
-              <Bar dataKey="Expense" fill={CHART_THEME_COLORS.EXPENSE} radius={[6, 6, 0, 0]} maxBarSize={28} />
-              <Bar dataKey="Income" fill={CHART_THEME_COLORS.INCOME} radius={[6, 6, 0, 0]} maxBarSize={28} />
+              <Bar
+                dataKey="Expense"
+                fill={CHART_THEME_COLORS.EXPENSE}
+                radius={[6, 6, 0, 0]}
+                maxBarSize={28}
+                cursor="pointer"
+                activeBar={{ fillOpacity: 0.88 }}
+                onClick={(bar) => {
+                  const row = bar?.payload as TrendDatum | undefined;
+                  if (row?.key) handleMonthSelect(row.key);
+                }}
+              />
+              <Bar
+                dataKey="Income"
+                fill={CHART_THEME_COLORS.INCOME}
+                radius={[6, 6, 0, 0]}
+                maxBarSize={28}
+                cursor="pointer"
+                activeBar={{ fillOpacity: 0.88 }}
+                onClick={(bar) => {
+                  const row = bar?.payload as TrendDatum | undefined;
+                  if (row?.key) handleMonthSelect(row.key);
+                }}
+              />
             </BarChart>
           </ResponsiveContainer>
         </div>

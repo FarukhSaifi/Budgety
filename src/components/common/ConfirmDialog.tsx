@@ -2,7 +2,7 @@
 
 import { UI_TEXT } from "@constants";
 
-import { Button } from "@components/common/Button";
+import { DialogConfirmPair } from "@components/common/DialogActions";
 import { Modal } from "@components/common/Modal";
 import { WarningIcon } from "@components/icons";
 
@@ -35,14 +35,14 @@ export function ConfirmDialog({
       onClose={onCancel}
       size="sm"
       footer={
-        <>
-          <Button variant="ghost" onClick={onCancel} disabled={loading}>
-            {cancelLabel}
-          </Button>
-          <Button variant={danger ? "danger" : "primary"} onClick={onConfirm} loading={loading}>
-            {confirmLabel}
-          </Button>
-        </>
+        <DialogConfirmPair
+          cancelLabel={cancelLabel}
+          confirmLabel={confirmLabel}
+          onCancel={onCancel}
+          onConfirm={onConfirm}
+          confirmLoading={loading}
+          confirmVariant={danger ? "danger" : "primary"}
+        />
       }
     >
       <div className="flex gap-3">

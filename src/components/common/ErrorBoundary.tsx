@@ -9,6 +9,8 @@ import { Button } from "./Button";
 interface ErrorBoundaryProps {
   children: ReactNode;
   fallback?: ReactNode;
+  /** When true, reset only re-renders children instead of reloading the page. */
+  scoped?: boolean;
 }
 
 interface ErrorBoundaryState {
@@ -30,15 +32,17 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   handleReset = () => {
     this.setState({ hasError: false });
-    if (typeof window !== "undefined") window.location.reload();
+    if (!this.props.scoped && typeof window !== "undefined") {
+      window.location.reload();
+    }
   };
 
   render(): ReactNode {
     if (this.state.hasError) {
       if (this.props.fallback) return this.props.fallback;
       return (
-        <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-gray-50 px-4 text-center">
-          <p className="text-lg font-semibold text-gray-900">{ERROR_MESSAGES.BOUNDARY_FALLBACK}</p>
+        <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-surface px-4 text-center">
+          <p className="text-lg font-semibold text-brand-deep">{ERROR_MESSAGES.BOUNDARY_FALLBACK}</p>
           <Button onClick={this.handleReset}>{UI_TEXT.TRY_AGAIN}</Button>
         </div>
       );

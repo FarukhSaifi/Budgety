@@ -27,15 +27,14 @@ export function ProfileSettingRow({
   className,
   danger,
 }: ProfileSettingRowProps) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "flex w-full items-center gap-3 border-b border-outline-variant/60 py-3.5 text-left last:border-b-0",
-        className,
-      )}
-    >
+  const interactive = Boolean(onClick);
+  const rowClass = cn(
+    "flex w-full items-center gap-3 border-b border-outline-variant/60 py-3.5 text-left last:border-b-0",
+    interactive && "transition-colors hover:bg-surface-low/80",
+    className,
+  );
+  const inner = (
+    <>
       <span
         className={cn(
           "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl",
@@ -46,19 +45,22 @@ export function ProfileSettingRow({
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <p
-            className={cn(
-              "text-sm font-semibold",
-              danger ? "text-expense" : "text-brand-deep",
-            )}
-          >
-            {title}
-          </p>
+          <p className={cn("text-sm font-semibold", danger ? "text-expense" : "text-brand-deep")}>{title}</p>
           {badge}
         </div>
         {subtitle && <p className="truncate text-xs text-on-surface-variant">{subtitle}</p>}
       </div>
-      <ChevronRightIcon className="h-5 w-5 shrink-0 text-outline" />
-    </button>
+      {interactive ? <ChevronRightIcon className="h-5 w-5 shrink-0 text-outline" /> : null}
+    </>
   );
+
+  if (interactive) {
+    return (
+      <button type="button" onClick={onClick} className={rowClass}>
+        {inner}
+      </button>
+    );
+  }
+
+  return <div className={rowClass}>{inner}</div>;
 }

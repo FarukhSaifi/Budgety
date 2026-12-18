@@ -12,12 +12,15 @@ import {
   CURRENCY_SYMBOL,
   DEFAULT_CATEGORY_TAG_COLOR,
   MONTHS,
+  DESIGN_SYSTEM_UI,
+  PAGE_LAYOUT,
   PERCENTAGE_THRESHOLDS,
+  RESPONSIVE,
   UI_TEXT,
   VIEW_PERIODS,
 } from "@constants";
 
-import { Badge, ConfirmDialog, ProgressBar } from "@common";
+import { Badge, ConfirmDialog, PageHeader, ProgressBar } from "@common";
 
 import {
   AccountBalanceWalletIcon,
@@ -86,8 +89,8 @@ function statusMeta(status: BudgetStatus): {
       return {
         label: UI_TEXT.BUDGET_STATUS_NEAR_LIMIT,
         tone: "warning",
-        usedClass: "text-amber-600",
-        remainingClass: "text-amber-600",
+        usedClass: "text-warning",
+        remainingClass: "text-warning",
       };
     default:
       return {
@@ -160,17 +163,20 @@ function BudgetCardMenu({
           e.stopPropagation();
           setOpen((v) => !v);
         }}
-        className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-50 hover:text-gray-600"
+        className={cn(
+          RESPONSIVE.TOUCH_TARGET_CLASS,
+          "inline-flex items-center justify-center rounded-lg text-on-surface-variant transition-colors hover:bg-surface-low hover:text-on-surface",
+        )}
         aria-label="More options"
         aria-expanded={open}
       >
         <MoreVertIcon className="h-5 w-5" />
       </button>
       {open && (
-        <div className="absolute right-0 z-20 mt-1 w-36 overflow-hidden rounded-xl border border-gray-100 bg-white py-1 shadow-elevated">
+        <div className="absolute right-0 z-20 mt-1 w-36 overflow-hidden rounded-xl border border-outline-variant/60 bg-card py-1 shadow-elevated">
           <button
             type="button"
-            className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-gray-700 hover:bg-surface-low"
+            className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-on-surface hover:bg-surface-low"
             onClick={(e) => {
               e.stopPropagation();
               setOpen(false);
@@ -203,7 +209,7 @@ export function BudgetsScreen() {
   const budgets = useAppSelector((state) => state.budgets.items);
   const transactions = useAppSelector((state) => state.transactions.items);
   const { viewPeriod, selectedMonth, selectedYear } = useAppSelector((state) => state.ui);
-  const { formatCurrency } = useCurrencyFormatter();
+  const { formatCurrency, numericClassName } = useCurrencyFormatter();
 
   const { spendingByCategory } = useBudgetCalculations(
     transactions,
@@ -272,28 +278,47 @@ export function BudgetsScreen() {
     viewPeriod === VIEW_PERIODS.YEARLY ? UI_TEXT.YEARLY_BUDGETS : UI_TEXT.MONTHLY_BUDGETS;
 
   return (
-    <div className="mx-auto max-w-lg space-y-5 pb-4 md:max-w-2xl">
-      <header>
+    <div className={cn("mx-auto pb-4", PAGE_LAYOUT.MAX_WIDTH_CLASS, PAGE_LAYOUT.SECTION_GAP_CLASS)}>
+      <PageHeader
+        className="md:hidden"
+        title={heading}
+        subtitle={UI_TEXT.BUDGETS_SUBTITLE}
+        trailing={
+          <button
+            type="button"
+            onClick={openAdd}
+            className={cn(
+              RESPONSIVE.TOUCH_TARGET_CLASS,
+              "inline-flex items-center justify-center rounded-full bg-primary-main text-white shadow-sm",
+            )}
+            aria-label={UI_TEXT.ADD_BUDGET}
+          >
+            <AddIcon className="h-5 w-5" aria-hidden />
+          </button>
+        }
+      />
+
+      <header className="hidden md:block">
         <h1 className="text-2xl font-bold tracking-tight text-brand-deep">{heading}</h1>
-        <p className="mt-1 text-sm text-gray-500">{UI_TEXT.BUDGETS_SUBTITLE}</p>
+        <p className="mt-1 text-sm text-on-surface-variant">{UI_TEXT.BUDGETS_SUBTITLE}</p>
       </header>
 
       {visibleBudgets.length > 0 && (
-        <section className="rounded-card border border-primary-soft/40 bg-white p-5 shadow-card">
+        <section className="rounded-card border border-primary-soft/40 bg-card p-card-pad shadow-card">
           <div className="mb-1 flex items-start justify-between gap-3">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant">
               {UI_TEXT.TOTAL_SPENT}
             </p>
             <span className="rounded-full bg-surface-low px-2.5 py-1 text-xs font-medium text-brand-deep">
               {periodChip}
             </span>
           </div>
-          <p className="text-3xl font-bold tracking-tight text-brand-deep">
+          <p className={cn("text-3xl font-bold tracking-tight text-brand-deep", numericClassName)}>
             {money(CURRENCY_SYMBOL, formatCurrency, totalSpent)}
           </p>
           <ProgressBar value={usedPct} className="mt-4 h-2.5" />
           <div className="mt-3 flex items-center justify-between text-sm">
-            <span className="text-gray-500">
+            <span className="text-on-surface-variant">
               {UI_TEXT.LIMIT_LABEL}: {money(CURRENCY_SYMBOL, formatCurrency, totalLimit)}
             </span>
             <span className={cn("font-semibold", summaryMeta.usedClass)}>
@@ -305,11 +330,18 @@ export function BudgetsScreen() {
 
       <section className="space-y-3">
         {visibleBudgets.length === 0 ? (
-          <div className="rounded-card border border-dashed border-gray-200 bg-white/80 px-4 py-10 text-center">
+          <div className="rounded-card border border-dashed border-outline-variant bg-card/80 px-4 py-10 text-center">
             <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-soft text-primary-main">
               <AccountBalanceWalletIcon className="h-6 w-6" />
             </div>
-            <p className="text-sm font-medium text-gray-700">{UI_TEXT.NO_BUDGETS}</p>
+            <p className="text-sm font-medium text-on-surface">{UI_TEXT.NO_BUDGETS}</p>
+            <button
+              type="button"
+              onClick={openAdd}
+              className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-primary-main px-4 text-sm font-semibold text-white"
+            >
+              {DESIGN_SYSTEM_UI.CREATE_FIRST_BUDGET}
+            </button>
           </div>
         ) : (
           visibleBudgets.map((b, index) => {
@@ -325,19 +357,14 @@ export function BudgetsScreen() {
             return (
               <article
                 key={b.id}
-                role="button"
-                tabIndex={0}
-                onClick={() => openEdit(b)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    openEdit(b);
-                  }
-                }}
-                className="cursor-pointer rounded-card border border-gray-100 bg-white p-4 shadow-card transition-shadow hover:shadow-elevated focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-main/30"
+                className="rounded-card border border-outline-variant/60 bg-card p-card-pad shadow-card transition-shadow hover:shadow-elevated"
               >
                 <div className="mb-3 flex items-start justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => openEdit(b)}
+                    className="flex min-w-0 flex-1 items-center gap-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-main/30"
+                  >
                     <span
                       className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-white"
                       style={{ backgroundColor: color }}
@@ -346,10 +373,10 @@ export function BudgetsScreen() {
                     </span>
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-brand-deep">{b.category}</p>
-                      <p className="text-xs capitalize text-gray-400">{b.period}</p>
+                      <p className="text-xs capitalize text-on-surface-variant">{b.period}</p>
                     </div>
-                  </div>
-                  <div className="flex items-center gap-1">
+                  </button>
+                  <div className="flex shrink-0 items-center gap-1">
                     <Badge tone={meta.tone}>{meta.label}</Badge>
                     <BudgetCardMenu
                       onEdit={() => openEdit(b)}
@@ -360,18 +387,18 @@ export function BudgetsScreen() {
 
                 <div className="mb-2 flex items-end justify-between gap-3">
                   <div>
-                    <p className="text-[11px] uppercase tracking-wide text-gray-400">
+                    <p className="text-[11px] uppercase tracking-wide text-on-surface-variant">
                       {UI_TEXT.SPENT}
                     </p>
-                    <p className="text-lg font-bold text-brand-deep">
+                    <p className={cn("text-lg font-bold text-brand-deep", numericClassName)}>
                       {money(CURRENCY_SYMBOL, formatCurrency, spent)}
                     </p>
                   </div>
                   <div className="text-right">
-                    <p className="text-[11px] uppercase tracking-wide text-gray-400">
+                    <p className="text-[11px] uppercase tracking-wide text-on-surface-variant">
                       {over ? UI_TEXT.OVER_BUDGET : UI_TEXT.REMAINING}
                     </p>
-                    <p className={cn("text-sm font-semibold", meta.remainingClass)}>
+                    <p className={cn("text-sm font-semibold", numericClassName, meta.remainingClass)}>
                       {over ? "-" : ""}
                       {money(CURRENCY_SYMBOL, formatCurrency, Math.abs(remaining))}
                     </p>
@@ -379,7 +406,7 @@ export function BudgetsScreen() {
                 </div>
 
                 <ProgressBar value={percent} className="h-2" fillColor={color} />
-                <div className="mt-2 flex items-center justify-between text-xs text-gray-400">
+                <div className="mt-2 flex items-center justify-between text-xs text-on-surface-variant">
                   <span>{money(CURRENCY_SYMBOL, formatCurrency, 0)}</span>
                   <span>{money(CURRENCY_SYMBOL, formatCurrency, limit)}</span>
                 </div>
@@ -393,7 +420,7 @@ export function BudgetsScreen() {
           onClick={openAdd}
           className="flex w-full flex-col items-center justify-center gap-2 rounded-card border-2 border-dashed border-primary-soft bg-surface/60 px-4 py-8 text-primary-main transition-colors hover:border-primary-main/40 hover:bg-primary-soft/30"
         >
-          <span className="flex h-10 w-10 items-center justify-center rounded-full border border-primary-soft bg-white shadow-card">
+          <span className={cn("flex items-center justify-center rounded-full border border-primary-soft bg-card shadow-card", RESPONSIVE.TOUCH_TARGET_CLASS)}>
             <AddIcon className="h-5 w-5" />
           </span>
           <span className="text-sm font-semibold">{UI_TEXT.ADD_CATEGORY_BUDGET}</span>

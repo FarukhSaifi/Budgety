@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 
-import { CURRENCY_SYMBOL, CURRENCY_THRESHOLDS, NUMBER_FORMAT } from "@constants";
+import { CURRENCY_SYMBOL, CURRENCY_THRESHOLDS, FONT_NUMERIC, NUMBER_FORMAT } from "@constants";
 
 export interface CurrencyFormatOptions {
   minimumFractionDigits?: number;
@@ -13,11 +13,14 @@ export interface CurrencyFormatter {
   formatCurrency: (amount: number, options?: CurrencyFormatOptions) => string;
   formatCompactCurrency: (amount: number) => string;
   formatCurrencyForChart: (value: number) => string;
+  /** Apply on amount / balance / % wrappers — `FONT_NUMERIC.CLASS` (`font-numeric`). */
+  numericClassName: typeof FONT_NUMERIC.CLASS;
 }
 
 /**
  * Currency formatting hook (₹, en-IN). Reused across every feature so the
  * currency symbol / decimals live in one place (@constants).
+ * Pair formatted strings with `numericClassName` (or `tabular-nums`) for the banking face.
  */
 export const useCurrencyFormatter = (): CurrencyFormatter => {
   const formatCurrency = useMemo(
@@ -75,5 +78,10 @@ export const useCurrencyFormatter = (): CurrencyFormatter => {
     [formatCurrency],
   );
 
-  return { formatCurrency, formatCompactCurrency, formatCurrencyForChart };
+  return {
+    formatCurrency,
+    formatCompactCurrency,
+    formatCurrencyForChart,
+    numericClassName: FONT_NUMERIC.CLASS,
+  };
 };

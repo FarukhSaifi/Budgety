@@ -5,7 +5,15 @@ const nextConfig = {
   reactStrictMode: true,
   serverExternalPackages: ["pdfjs-dist", "firebase-admin"],
   experimental: {
-    optimizePackageImports: ["recharts", "dayjs", "@reduxjs/toolkit", "react-redux"],
+    optimizePackageImports: [
+      "recharts",
+      "dayjs",
+      "@reduxjs/toolkit",
+      "react-redux",
+      "@mui/material",
+      "@mui/x-date-pickers",
+      "@tanstack/react-table",
+    ],
   },
   turbopack: {
     resolveExtensions: [".ts", ".tsx", ".js", ".jsx", ".json"],
@@ -55,6 +63,7 @@ const nextConfig = {
       },
     ];
   },
+  allowedDevOrigins: ["192.168.1.67"],
 };
 
 export default nextConfig;

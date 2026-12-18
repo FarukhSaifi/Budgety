@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 
-import { ASSISTANT_CONSENT_STORAGE_KEY, UI_TEXT } from "@constants";
+import { ASSISTANT_CONSENT_STORAGE_KEY, RESPONSIVE, UI_TEXT } from "@constants";
 
 import { Button } from "@components/common/Button";
 import { AutoAwesomeIcon, CloseIcon, SendIcon } from "@components/icons";
@@ -168,14 +168,24 @@ export function AskBudgetyWidget() {
       <button
         type="button"
         onClick={() => dispatch(toggleChatOpen())}
-        className="fixed bottom-24 right-4 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-primary-main text-white shadow-elevated transition hover:brightness-110 md:bottom-8 md:right-8"
+        className={cn(
+          "fixed right-4 z-50 hidden h-14 w-14 items-center justify-center rounded-full bg-primary-main text-white shadow-elevated transition hover:brightness-110 md:bottom-8 md:right-8 md:flex",
+          RESPONSIVE.FIXED_ABOVE_MOBILE_NAV_CLASS,
+          RESPONSIVE.SAFE_AREA_X_CLASS,
+        )}
         aria-label={UI_TEXT.ASK_BUDGETY}
       >
         <AutoAwesomeIcon className="h-6 w-6" />
       </button>
 
       {open && (
-        <div className="fixed bottom-40 right-4 z-50 flex w-[min(100vw-2rem,22rem)] flex-col overflow-hidden rounded-2xl border border-outline-variant/60 bg-card shadow-elevated md:bottom-24 md:right-8">
+        <div
+          className={cn(
+            "fixed right-4 z-50 flex w-[min(100vw-2rem,22rem)] flex-col overflow-hidden rounded-2xl border border-outline-variant/60 bg-card shadow-elevated md:bottom-24 md:right-8",
+            RESPONSIVE.FIXED_ABOVE_MOBILE_NAV_PANEL_CLASS,
+            RESPONSIVE.SAFE_AREA_X_CLASS,
+          )}
+        >
           <header className="flex items-center justify-between gap-2 border-b border-outline-variant/40 bg-primary-soft/40 px-4 py-3">
             <div className="flex items-center gap-2">
               <AutoAwesomeIcon className="h-5 w-5 text-primary-main" />

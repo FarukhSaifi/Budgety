@@ -12,6 +12,19 @@ export { ChartCard } from "./ChartCard";
 export type { ChartCardProps } from "./ChartCard";
 export { ConfirmDialog } from "./ConfirmDialog";
 export type { ConfirmDialogProps } from "./ConfirmDialog";
+export {
+  DialogActions,
+  DialogCancelButton,
+  DialogConfirmPair,
+  DialogPrimaryButton,
+} from "./DialogActions";
+export type {
+  DialogActionsLayout,
+  DialogActionsProps,
+  DialogCancelButtonProps,
+  DialogConfirmPairProps,
+  DialogPrimaryButtonProps,
+} from "./DialogActions";
 export { EmptyState } from "./EmptyState";
 export type { EmptyStateProps } from "./EmptyState";
 export { ErrorBoundary } from "./ErrorBoundary";
@@ -27,10 +40,12 @@ export { PeriodShiftPill } from "./PeriodShiftPill";
 export type { PeriodShiftPillProps } from "./PeriodShiftPill";
 export { SegmentedPill } from "./SegmentedPill";
 export type { SegmentedPillOption, SegmentedPillProps } from "./SegmentedPill";
+export { PageHeader } from "./PageHeader";
+export type { PageHeaderProps } from "./PageHeader";
 export { SectionHeader } from "./SectionHeader";
 export type { SectionHeaderProps } from "./SectionHeader";
 export { Spinner } from "./Spinner";
 export type { SpinnerProps } from "./Spinner";
 export { StatCard } from "./StatCard";
 export type { StatCardProps } from "./StatCard";
-export { ThemeToggle } from "./ThemeToggle";
+export { ThemeToggle, ThemeToggleIconButton } from "./ThemeToggle";

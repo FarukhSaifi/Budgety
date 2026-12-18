@@ -1,6 +1,7 @@
+import { ERROR_MESSAGES } from "@constants";
+
 import { authedFetch } from "@/lib/authedApiClient";
 import type { TransactionType } from "@/types";
-
 
 export interface SuggestCategoryResponse {
   category: string;
@@ -31,7 +32,7 @@ export async function requestCategorySuggestion(
 ): Promise<SuggestCategoryClientResult> {
   const title = String(input.title ?? "").trim();
   if (!title) {
-    return { ok: false, status: 400, error: "Title required" };
+    return { ok: false, status: 400, error: ERROR_MESSAGES.SUGGEST_CATEGORY_TITLE_REQUIRED };
   }
 
   try {
@@ -56,21 +57,21 @@ export async function requestCategorySuggestion(
       return {
         ok: false,
         status: res.status,
-        error: payload.error || `HTTP ${res.status}`,
-        unavailable: res.status === 503,
+        error: payload.error || ERROR_MESSAGES.AI_SUGGEST_CATEGORY_FAILED.replace("{message}", `HTTP ${res.status}`),
+        unavailable: res.status === 503 || res.status === 429,
       };
     }
 
-    const type =
+    const type: TransactionType =
       payload.type === "income" || payload.type === "expense"
         ? payload.type
-        : input.typeHint ?? "expense";
+        : (input.typeHint ?? "expense");
     const category = String(payload.category ?? "").trim();
     if (!category) {
       return {
         ok: false,
         status: 502,
-        error: "Invalid suggestion",
+        error: ERROR_MESSAGES.AI_SUGGEST_CATEGORY_INVALID,
       };
     }
 
@@ -79,15 +80,14 @@ export async function requestCategorySuggestion(
       data: {
         category,
         type,
-        confidence:
-          typeof payload.confidence === "number" ? payload.confidence : 0.5,
+        confidence: typeof payload.confidence === "number" ? payload.confidence : 0.5,
       },
     };
   } catch (err) {
     return {
       ok: false,
       status: 0,
-      error: err instanceof Error ? err.message : "Network error",
+      error: err instanceof Error ? err.message : ERROR_MESSAGES.AI_SUGGEST_CATEGORY_FAILED.replace("{message}", "network"),
     };
   }
 }

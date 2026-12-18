@@ -54,7 +54,7 @@ export function FilterPills<T extends string = string>({
               aria-selected={active}
               onClick={() => onChange(opt.value)}
               className={cn(
-                "shrink-0 px-1 pb-2 text-sm font-medium transition-colors",
+                "inline-flex min-h-11 shrink-0 items-center px-2 pb-2 text-sm font-medium transition-colors",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring)",
                 active
                   ? "border-b-2 border-primary-main font-semibold text-primary-main"
@@ -72,8 +72,7 @@ export function FilterPills<T extends string = string>({
   return (
     <div
       className={cn(
-        // w-full + min-w-0 keeps the track visible inside padded mobile main;
-        // overflow-x-auto is a safety net if labels can't fit equal flex slots.
+        // Horizontal scroll on narrow viewports so labels (e.g. Credit Card) stay readable.
         "flex w-full min-w-0 gap-1 overflow-x-auto rounded-full bg-surface-container p-1 ring-1 ring-outline-variant/70 scrollbar-none",
         className,
       )}
@@ -91,7 +90,7 @@ export function FilterPills<T extends string = string>({
             aria-checked={active}
             onClick={() => onChange(opt.value)}
             className={cn(
-              "min-h-10 min-w-0 flex-1 basis-0 truncate rounded-full px-1.5 py-2 text-center text-xs font-semibold transition-all duration-[160ms] ease-out sm:px-2 sm:text-sm",
+              "inline-flex min-h-11 shrink-0 grow basis-auto items-center justify-center whitespace-nowrap rounded-full px-3 py-2.5 text-center text-xs font-semibold transition-all duration-[160ms] ease-out sm:px-3.5 sm:text-sm",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) focus-visible:ring-offset-1",
               active
                 ? ACTIVE_TONE[tone]

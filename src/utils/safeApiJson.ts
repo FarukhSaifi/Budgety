@@ -1,5 +1,7 @@
 import { ERROR_MESSAGES } from "@constants";
 
+import { apiHttpStatusUserMessage, isDevEnvironment } from "@utils/userFacingMessage";
+
 export interface SafeApiResponse<T> {
   ok: boolean;
   status: number;
@@ -14,12 +16,20 @@ function errorFromPayload(data: unknown): string | null {
 }
 
 function httpStatusFallback(status: number, fallbackError: string): string {
-  if (status === 404) return ERROR_MESSAGES.API_NOT_FOUND;
+  if (status === 404) {
+    return isDevEnvironment()
+      ? ERROR_MESSAGES.API_NOT_FOUND
+      : apiHttpStatusUserMessage(status, ERROR_MESSAGES.API_NOT_FOUND);
+  }
   if (status === 503) return ERROR_MESSAGES.API_SERVICE_UNAVAILABLE;
   if (status === 502 || status === 504) {
     return ERROR_MESSAGES.API_GATEWAY_ERROR.replace("{status}", String(status));
   }
-  if (status === 500) return ERROR_MESSAGES.API_INTERNAL_ERROR;
+  if (status === 500) {
+    return isDevEnvironment()
+      ? ERROR_MESSAGES.API_INTERNAL_ERROR
+      : apiHttpStatusUserMessage(status, ERROR_MESSAGES.API_INTERNAL_ERROR);
+  }
   return ERROR_MESSAGES.API_STATUS_FAILED.replace("{fallback}", fallbackError).replace("{status}", String(status));
 }
 

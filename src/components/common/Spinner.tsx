@@ -14,7 +14,7 @@ export function Spinner({ className, label }: SpinnerProps) {
           className,
         )}
       />
-      {label && <p className="text-sm text-gray-500">{label}</p>}
+      {label && <p className="text-sm text-on-surface-variant">{label}</p>}
     </div>
   );
 }

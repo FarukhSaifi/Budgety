@@ -30,6 +30,8 @@ export interface CategorySelectProps {
   panelFooter?: ReactNode | ((api: { close: () => void }) => ReactNode);
   className?: string;
   id?: string;
+  /** True while the dropdown is open or the search field is focused (mobile keypad coordination). */
+  onAuxiliaryInputActive?: (active: boolean) => void;
 }
 
 /**
@@ -47,6 +49,7 @@ export function CategorySelect({
   panelFooter,
   className,
   id,
+  onAuxiliaryInputActive,
 }: CategorySelectProps) {
   const listId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -92,6 +95,10 @@ export function CategorySelect({
     return () => window.clearTimeout(t);
   }, [open]);
 
+  useEffect(() => {
+    onAuxiliaryInputActive?.(open);
+  }, [onAuxiliaryInputActive, open]);
+
   const close = () => {
     setOpen(false);
     setQuery("");
@@ -134,7 +141,7 @@ export function CategorySelect({
         onKeyDown={onTriggerKeyDown}
         className={cn(
           "flex w-full items-center justify-between gap-2 rounded-full border bg-card px-4 py-2.5 text-left text-sm transition-[border-color,box-shadow]",
-          "focus:outline-none focus-visible:outline-none",
+          "focus:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) focus-visible:ring-offset-2",
           "disabled:cursor-not-allowed disabled:bg-surface-low disabled:opacity-60",
           open
             ? "border-primary-light shadow-[0_0_0_1px_rgba(93,95,239,0.12)]"
@@ -176,6 +183,10 @@ export function CategorySelect({
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
+                onFocus={() => onAuxiliaryInputActive?.(true)}
+                onBlur={() => {
+                  if (!open) onAuxiliaryInputActive?.(false);
+                }}
                 placeholder={placeholder}
                 className="w-full appearance-none bg-transparent text-sm text-brand-deep outline-none ring-0 placeholder:text-outline focus:outline-none focus:ring-0 focus-visible:outline-none"
                 aria-label={placeholder}
@@ -195,7 +206,6 @@ export function CategorySelect({
             ) : (
               filtered.map((opt) => {
                 const selected = opt === value;
-                const Icon = getCategoryIcon(opt);
                 return (
                   <li key={opt} role="option" aria-selected={selected}>
                     <button
@@ -208,13 +218,13 @@ export function CategorySelect({
                           : "text-brand-deep hover:bg-surface-low",
                       )}
                     >
-                      <Icon
-                        className={cn(
+                      {createElement(getCategoryIcon(opt), {
+                        className: cn(
                           "h-4 w-4 shrink-0",
                           selected ? "text-primary-main" : "text-on-surface-variant",
-                        )}
-                        aria-hidden
-                      />
+                        ),
+                        "aria-hidden": true,
+                      })}
                       <span className="min-w-0 flex-1 truncate">{opt}</span>
                       {selected && (
                         <CheckIcon className="h-4 w-4 shrink-0 text-primary-main" aria-hidden />
