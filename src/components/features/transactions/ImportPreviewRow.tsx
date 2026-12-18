@@ -2,7 +2,6 @@
 
 import { memo, useState } from "react";
 
-import { BudgetyDatePicker } from "@ui";
 
 import {
   CURRENCY_SYMBOL,
@@ -17,6 +16,8 @@ import {
 import { PAYMENT_MODES_LIST } from "@constants/firestore";
 
 import { CategoryPicker, Button } from "@common";
+
+import { BudgetyDatePicker } from "@ui";
 
 
 import { CheckCircleIcon, WarningIcon } from "@components/icons";

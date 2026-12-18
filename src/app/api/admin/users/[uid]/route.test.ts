@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ADMIN_USER_ROLES } from "@constants/admin";
 import { ERROR_MESSAGES } from "@constants";
+
+import { ADMIN_USER_ROLES } from "@constants/admin";
 
 vi.mock("@/lib/firebaseAdmin", () => ({
   isFirebaseAdminConfigured: vi.fn(),

@@ -9,7 +9,6 @@ import {
   legacyCreateColumnHelper,
   useLegacyTable,
 } from "@tanstack/react-table/legacy";
-import { DataTable } from "@ui";
 
 import {
   DATA_TABLE,
@@ -19,6 +18,9 @@ import {
   TRANSACTION_TYPES,
   UI_TEXT,
 } from "@constants";
+
+import { DataTable } from "@ui";
+
 
 
 import type { DuplicateKeyMap } from "@hooks/useDuplicateKeys";
