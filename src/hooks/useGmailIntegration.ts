@@ -26,29 +26,37 @@ export function useGmailIntegration(userId: string = GMAIL_DEFAULTS.DEFAULT_USER
   const [disconnecting, setDisconnecting] = useState(false);
   const [syncSummary, setSyncSummary] = useState<GmailSyncResponse["meta"] | null>(null);
 
-  const fetchStatus = useCallback(async () => {
-    if (!userId || userId === GMAIL_DEFAULTS.DEFAULT_USER_ID) {
-      setLoading(false);
-      return;
-    }
-
-    try {
-      setLoading(true);
-      const res = await authedFetch(`/api/gmail/status?userId=${encodeURIComponent(userId)}`);
-      const { ok, data } = await safeParseJsonResponse<GmailConnectionStatus & { isConfigured: boolean }>(res);
-      if (ok && data) {
-        setStatus(data);
-        setIsConfigured(data.isConfigured !== false);
+  const fetchStatus = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!userId || userId === GMAIL_DEFAULTS.DEFAULT_USER_ID) {
+        setLoading(false);
+        return;
       }
-    } catch {
-      // Status check is best-effort; UI stays on last known connection state.
-    } finally {
-      setLoading(false);
-    }
-  }, [userId]);
+
+      try {
+        setLoading(true);
+        const res = await authedFetch(`/api/gmail/status?userId=${encodeURIComponent(userId)}`, {
+          signal,
+        });
+        if (signal?.aborted) return;
+        const { ok, data } = await safeParseJsonResponse<GmailConnectionStatus & { isConfigured: boolean }>(res);
+        if (ok && data) {
+          setStatus(data);
+          setIsConfigured(data.isConfigured !== false);
+        }
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        // Status check is best-effort; UI stays on last known connection state.
+      } finally {
+        if (!signal?.aborted) setLoading(false);
+      }
+    },
+    [userId],
+  );
 
   useEffect(() => {
-    fetchStatus();
+    const controller = new AbortController();
+    void fetchStatus(controller.signal);
 
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
@@ -60,7 +68,7 @@ export function useGmailIntegration(userId: string = GMAIL_DEFAULTS.DEFAULT_USER
         showSuccess(
           GMAIL_UI_TEXT.CONNECTED_TOAST.replace("{email}", email ? ` (${email})` : ""),
         );
-        fetchStatus();
+        void fetchStatus(controller.signal);
         window.history.replaceState({}, document.title, window.location.pathname);
       } else if (gmailError) {
         showError(
@@ -69,6 +77,8 @@ export function useGmailIntegration(userId: string = GMAIL_DEFAULTS.DEFAULT_USER
         window.history.replaceState({}, document.title, window.location.pathname);
       }
     }
+
+    return () => controller.abort();
   }, [fetchStatus]);
 
   const connectGmail = useCallback(async () => {

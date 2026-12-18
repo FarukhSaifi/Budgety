@@ -1,18 +1,10 @@
 import { STATEMENT_IMPORT } from "@constants";
 
-import {
-  isPdfPasswordException,
-  mapPdfPasswordException,
-  PdfPasswordError,
-} from "@/lib/statement/pdfPasswordError";
+import { isPdfPasswordException, mapPdfPasswordException, PdfPasswordError } from "@/lib/statement/pdfPasswordError";
 import type { ExtractedPdfPages } from "@/lib/statement/types";
 
+export { isPdfPasswordError, mapPdfPasswordException, PdfPasswordError } from "@/lib/statement/pdfPasswordError";
 export type { ExtractedPdfPages, PdfPasswordErrorCode } from "@/lib/statement/types";
-export {
-  isPdfPasswordError,
-  mapPdfPasswordException,
-  PdfPasswordError,
-} from "@/lib/statement/pdfPasswordError";
 
 async function destroyPdfResource(resource: { destroy?: () => Promise<void> | void } | null | undefined) {
   try {
@@ -27,6 +19,13 @@ async function destroyPdfResource(resource: { destroy?: () => Promise<void> | vo
  * Supports optional password for protected bank/credit-card statements.
  */
 export async function extractPdfPages(buffer: ArrayBuffer, password?: string): Promise<ExtractedPdfPages> {
+  // Pre-load worker onto globalThis so pdf.js skips dynamic `./pdf.worker.mjs`
+  // resolution and Next.js / Vercel Output File Tracing bundles the worker file.
+  const globalForPdf = globalThis as { pdfjsWorker?: unknown };
+  if (!globalForPdf.pdfjsWorker) {
+    // @ts-expect-error pdfjs-dist worker bundle ships without TypeScript declarations
+    globalForPdf.pdfjsWorker = await import("pdfjs-dist/legacy/build/pdf.worker.mjs");
+  }
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   // pdf.js types vary across builds; destroy() is present at runtime.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

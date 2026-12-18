@@ -1,0 +1,28 @@
+---
+description: Always use external system Chrome for UI testing — never Cursor built-in browser
+alwaysApply: true
+---
+
+# Browser verification policy (Budgety)
+
+## Always
+
+Use the **external system Chrome** browser for all UI testing, verification, and screenshots.
+
+- Prefer Chrome DevTools MCP / Playwright with `PLAYWRIGHT_CHANNEL=chrome` (or system Chrome).
+- Headless automation must use a **headless Chrome** instance, not Cursor’s built-in browser tooling.
+
+## Never
+
+Do **not** use Cursor’s inbuilt / IDE browser (`cursor-ide-browser` or equivalent) for Budgety UI verification.
+
+## Applies to
+
+- Post-stash / Gmail sync restore verification
+- Product-level UI passes and full-app redesign checks
+- Viewport checks (1280, 768, 430, 440)
+- Any new test or verification tasks
+
+## Do not
+
+Do not edit the Gmail money sync plan file when applying this policy.

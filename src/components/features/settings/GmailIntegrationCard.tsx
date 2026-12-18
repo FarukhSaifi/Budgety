@@ -30,11 +30,11 @@ export function GmailIntegrationCard() {
                 </span>
               )}
             </div>
-            <p className="mt-0.5 text-xs text-gray-500">
+            <p className="mt-0.5 text-xs text-on-surface-variant">
               {status.connected && status.email ? `Connected to ${status.email}` : GMAIL_UI_TEXT.DISCONNECTED_SUBTITLE}
             </p>
             {status.lastSyncAt && (
-              <p className="mt-1 text-[11px] text-gray-400">
+              <p className="mt-1 text-[11px] text-on-surface-variant">
                 {GMAIL_UI_TEXT.LAST_SYNCED.replace("{time}", new Date(status.lastSyncAt).toLocaleString())}
               </p>
             )}
@@ -72,7 +72,7 @@ export function GmailIntegrationCard() {
 
       {!isConfigured && (
         <div className="mt-3 flex items-center gap-2 rounded-lg bg-amber-50 p-2 text-[11px] text-amber-800">
-          <WarningIcon className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+          <WarningIcon className="h-3.5 w-3.5 shrink-0 text-warning" />
           <span>
             Requires <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> in <code>.env.local</code>.
           </span>

@@ -7,15 +7,17 @@ import {
   EXPENSE_CATEGORIES,
   INCOME_CATEGORIES,
   NUMBER_FORMAT,
+  RESPONSIVE,
   TRANSACTION_TYPES,
   UI_TEXT,
 } from "@constants";
 
 import { PAYMENT_MODES_LIST } from "@constants/firestore";
 
-import { CategoryPicker } from "@common";
+import { CategoryPicker, Button } from "@common";
 
-import { Button } from "@components/common/Button";
+import { BudgetyDatePicker } from "@ui";
+
 import { CheckCircleIcon, WarningIcon } from "@components/icons";
 
 import { useCurrencyFormatter } from "@hooks/useCurrencyFormatter";
@@ -43,8 +45,7 @@ function duplicateReasonLabel(reason?: DuplicateReason | null): string {
   return UI_TEXT.IMPORT_DUPLICATE_BADGE;
 }
 
-const fieldClassName =
-  "h-9 w-full rounded-lg border border-outline-variant bg-surface-low px-2 text-sm text-brand-deep outline-none ring-primary-main/30 focus:ring-2";
+const fieldClassName = `min-h-11 w-full rounded-lg border border-outline-variant bg-surface-low px-3 ${RESPONSIVE.INPUT_TEXT_MOBILE_CLASS} text-brand-deep outline-none ring-primary-main/30 focus:ring-2`;
 
 function ImportPreviewRowInner({
   row,
@@ -77,35 +78,36 @@ function ImportPreviewRowInner({
     },
   )}`;
 
+  const modeLabel = row.paymentMode || "";
   const subtitle = isDuplicate
-    ? duplicateReasonLabel(duplicateReason)
+    ? [modeLabel, duplicateReasonLabel(duplicateReason)].filter(Boolean).join(" · ")
     : isAiDuplicate
-      ? row.aiDuplicateReason || UI_TEXT.IMPORT_AI_DUPLICATE_BADGE
+      ? [modeLabel, row.aiDuplicateReason || UI_TEXT.IMPORT_AI_DUPLICATE_BADGE].filter(Boolean).join(" · ")
       : !row.category || !titleHint
-        ? UI_TEXT.IMPORT_MISSING_REFERENCE
-        : row.paymentMode || (isIncome ? UI_TEXT.INCOME : UI_TEXT.EXPENSE);
+        ? [modeLabel, UI_TEXT.IMPORT_MISSING_REFERENCE].filter(Boolean).join(" · ")
+        : modeLabel || (isIncome ? UI_TEXT.INCOME : UI_TEXT.EXPENSE);
 
   const statusBadge = isDuplicate ? (
-    <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-amber-800 dark:bg-amber-500/15 dark:text-amber-200">
-      <WarningIcon className="h-3 w-3" />
+    <span className="inline-flex items-center gap-1 rounded-full bg-warning-soft px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-warning">
+      <WarningIcon className="h-3 w-3" aria-hidden />
       {UI_TEXT.IMPORT_STATUS_DUPLICATE}
     </span>
   ) : isAiDuplicate ? (
     <span
-      className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-sky-800 dark:bg-sky-500/15 dark:text-sky-200"
+      className="inline-flex items-center gap-1 rounded-full bg-info-soft px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-info"
       title={row.aiDuplicateReason || UI_TEXT.IMPORT_AI_DUPLICATE_BADGE}
     >
-      <WarningIcon className="h-3 w-3" />
+      <WarningIcon className="h-3 w-3" aria-hidden />
       {UI_TEXT.IMPORT_AI_DUPLICATE_BADGE}
     </span>
   ) : needsFieldsReview ? (
-    <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-amber-800 dark:bg-amber-500/15 dark:text-amber-200">
-      <WarningIcon className="h-3 w-3" />
+    <span className="inline-flex items-center gap-1 rounded-full bg-warning-soft px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-warning">
+      <WarningIcon className="h-3 w-3" aria-hidden />
       {UI_TEXT.IMPORT_STATUS_REVIEW}
     </span>
   ) : (
-    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-income dark:bg-income/10">
-      <CheckCircleIcon className="h-3 w-3" />
+    <span className="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-income">
+      <CheckCircleIcon className="h-3 w-3" aria-hidden />
       {UI_TEXT.IMPORT_STATUS_VALID}
     </span>
   );
@@ -136,15 +138,16 @@ function ImportPreviewRowInner({
 
   const editFields = (
     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-      <label className="block space-y-1">
-        <span className="text-[11px] font-semibold text-brand-deep">{UI_TEXT.IMPORT_EDIT_DATE}</span>
-        <input
-          type="date"
-          value={toStorageDate(row.date) || row.date.slice(0, 10)}
-          onChange={(e) => onRowChange(row.key, { date: e.target.value })}
-          className={fieldClassName}
+      <div className="block space-y-1">
+        <BudgetyDatePicker
+          label={UI_TEXT.IMPORT_EDIT_DATE}
+          value={toStorageDate(row.date) || row.date.slice(0, 10) || null}
+          views={["year", "month", "day"]}
+          onChange={(iso) => {
+            if (iso) onRowChange(row.key, { date: iso });
+          }}
         />
-      </label>
+      </div>
       <label className="block space-y-1">
         <span className="text-[11px] font-semibold text-brand-deep">{UI_TEXT.IMPORT_EDIT_AMOUNT}</span>
         <input
@@ -210,8 +213,9 @@ function ImportPreviewRowInner({
       variant={editing ? "secondary" : "outline"}
       size="sm"
       onClick={() => setEditing((prev) => !prev)}
+      aria-expanded={editing}
       aria-label={UI_TEXT.IMPORT_EDIT_ROW_ARIA}
-      className="text-xs"
+      className="min-h-11 text-xs sm:min-h-8 sm:px-2.5"
     >
       {editing ? UI_TEXT.IMPORT_EDIT_DONE : UI_TEXT.IMPORT_EDIT_ROW}
     </Button>
@@ -221,27 +225,31 @@ function ImportPreviewRowInner({
     return (
       <div
         className={cn(
-          "rounded-xl border p-3 md:p-4",
+          "rounded-lg border p-3 transition-colors duration-fast ease-standard md:p-4",
           isDuplicate
-            ? "border-amber-200 bg-amber-50/50 dark:border-amber-500/40 dark:bg-amber-500/10"
+            ? "border-warning/35 bg-warning-soft/50"
             : isAiDuplicate
-              ? "border-sky-200 bg-sky-50/50 dark:border-sky-500/40 dark:bg-sky-500/10"
+              ? "border-info/35 bg-info-soft/50"
               : needsFieldsReview
-                ? "border-amber-200/80 bg-amber-50/30 dark:border-amber-500/30 dark:bg-amber-500/5"
+                ? "border-warning/25 bg-warning-soft/30"
                 : row.selected
-                  ? "border-primary-main/20 bg-white dark:bg-card"
-                  : "border-gray-200 bg-gray-50 dark:border-outline-variant dark:bg-surface-low",
+                  ? "border-outline-variant/60 bg-card"
+                  : "border-outline-variant/40 bg-surface-low",
           !row.selected && "opacity-70",
         )}
       >
         <div className="mb-3 flex items-start gap-3">
-          <input
-            type="checkbox"
-            checked={row.selected}
-            onChange={(e) => onToggle(row.key, e.target.checked)}
-            className="mt-1 h-4 w-4 rounded border-gray-300 text-primary-main focus:ring-primary-main"
-            aria-label={`Select ${titleHint || UI_TEXT.NO_DESCRIPTION}`}
-          />
+          <label className={`inline-flex shrink-0 items-center justify-center ${RESPONSIVE.TOUCH_TARGET_CLASS}`}>
+            <input
+              type="checkbox"
+              checked={row.selected}
+              disabled={isDuplicate}
+              title={isDuplicate ? duplicateReasonLabel(duplicateReason) : undefined}
+              onChange={(e) => onToggle(row.key, e.target.checked)}
+              className="h-5 w-5 rounded border-outline-variant text-primary-main focus:ring-primary-main/40"
+              aria-label={`Select ${titleHint || UI_TEXT.NO_DESCRIPTION}`}
+            />
+          </label>
           <div className="min-w-0 flex-1 space-y-1.5">
             {!editing ? (
               <>
@@ -259,11 +267,11 @@ function ImportPreviewRowInner({
                   className={cn(
                     "text-xs font-medium",
                     isDuplicate
-                      ? "text-amber-800 dark:text-amber-200"
+                      ? "text-warning"
                       : isAiDuplicate
-                        ? "text-sky-800 dark:text-sky-200"
+                        ? "text-info"
                         : review && !row.category
-                          ? "text-amber-800 dark:text-amber-200"
+                          ? "text-warning"
                           : "text-on-surface-variant",
                   )}
                 >
@@ -293,38 +301,42 @@ function ImportPreviewRowInner({
     <>
       <tr
         className={cn(
-          "group transition-colors hover:bg-primary-main/5",
-          isDuplicate && "bg-amber-50/60 dark:bg-amber-500/10",
-          !isDuplicate && isAiDuplicate && "bg-sky-50/60 dark:bg-sky-500/10",
-          !isDuplicate && !isAiDuplicate && needsFieldsReview && "bg-amber-50/40 dark:bg-amber-500/5",
+          "group transition-colors duration-fast ease-standard hover:bg-surface-low/80",
+          isDuplicate && "bg-warning-soft/45",
+          !isDuplicate && isAiDuplicate && "bg-info-soft/45",
+          !isDuplicate && !isAiDuplicate && needsFieldsReview && "bg-warning-soft/25",
           !row.selected && "opacity-60",
         )}
       >
-        <td className="px-4 py-3 text-center sm:px-6">
+        <td className="px-3 py-2.5 text-center">
           <input
             type="checkbox"
             checked={row.selected}
+            disabled={isDuplicate}
+            title={isDuplicate ? duplicateReasonLabel(duplicateReason) : undefined}
             onChange={(e) => onToggle(row.key, e.target.checked)}
-            className="h-4 w-4 rounded border-gray-300 text-primary-main focus:ring-primary-main"
+            className="h-4 w-4 rounded border-outline-variant text-primary-main focus:ring-primary-main/40"
             aria-label={`Select ${titleHint || UI_TEXT.NO_DESCRIPTION}`}
           />
         </td>
-        <td className="whitespace-nowrap px-4 py-3 text-sm tabular-nums text-brand-deep sm:px-6">
+        <td className="whitespace-nowrap px-3 py-2.5 text-sm tabular-nums text-on-surface-variant">
           {prettyDate || "—"}
         </td>
-        <td className="max-w-70 px-4 py-3 sm:px-6">
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <p className="truncate text-sm font-semibold text-brand-deep">{titleHint || UI_TEXT.NO_DESCRIPTION}</p>
-            {typeBadge}
+        <td className="max-w-70 px-3 py-2.5">
+          <div className="flex min-w-0 flex-col gap-1">
+            <div className="flex items-center gap-2">
+              <p className="truncate text-sm font-semibold text-brand-deep">{titleHint || UI_TEXT.NO_DESCRIPTION}</p>
+              {typeBadge}
+            </div>
             <span
               className={cn(
                 "truncate text-xs font-medium",
                 isDuplicate
-                  ? "text-amber-800 dark:text-amber-200"
+                  ? "text-warning"
                   : isAiDuplicate
-                    ? "text-sky-800 dark:text-sky-200"
+                    ? "text-info"
                     : review && !row.category
-                      ? "text-amber-800 dark:text-amber-200"
+                      ? "text-warning"
                       : "text-on-surface-variant",
               )}
             >
@@ -332,22 +344,22 @@ function ImportPreviewRowInner({
             </span>
           </div>
         </td>
-        <td className="px-4 py-3 sm:px-6">{categorySelect}</td>
-        <td className="whitespace-nowrap px-4 py-3 sm:px-6">
+        <td className="px-3 py-2.5">{categorySelect}</td>
+        <td className="whitespace-nowrap px-3 py-2.5 text-right">
           <p className={cn("text-sm font-bold tabular-nums", isIncome ? "text-income" : "text-expense")}>
             {amountLabel}
           </p>
         </td>
-        <td className="px-4 py-3 sm:px-6">
-          <div className="flex flex-col items-start gap-2">
+        <td className="px-3 py-2.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {statusBadge}
             {editToggle}
           </div>
         </td>
       </tr>
       {editing ? (
-        <tr className="bg-surface-low/60 dark:bg-surface-low/40">
-          <td colSpan={6} className="px-4 py-4 sm:px-6">
+        <tr className="motion-disclosure-in bg-surface-low/60">
+          <td colSpan={6} className="px-4 py-4">
             {editFields}
           </td>
         </tr>

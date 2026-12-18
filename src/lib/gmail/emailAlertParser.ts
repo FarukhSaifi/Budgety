@@ -3,14 +3,26 @@
  * Handles Indian banks (HDFC, ICICI, SBI, Axis, Kotak, AMEX, UPI).
  */
 
-import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from "@constants";
+import {
+  ALERT_AMOUNT_PATTERN,
+  ALERT_CREDIT_TYPE_PATTERN,
+  ALERT_DEBIT_TYPE_PATTERN,
+  ALERT_GENERIC_MERCHANT_FILLER,
+  ALERT_MERCHANT_LABEL_PATTERN,
+  ALERT_MERCHANT_PREP_PATTERN,
+  ALERT_MONEY_CUE_PATTERN,
+  ALERT_NON_MERCHANT_PHRASE,
+  ALERT_SUBJECT_NOISE_PATTERN,
+  ALERT_TXN_CUE_PATTERN,
+  ALERT_VPA_PATTERN,
+  EXPENSE_CATEGORIES,
+  INCOME_CATEGORIES,
+} from "@constants";
 
 import { resolveCategoryName } from "@utils/categoryNormalize";
 import { todayStorage, toStorageDate } from "@utils/dateUtils";
-import {
-  applyKnownUpiPayeeCategory,
-  categorizeTransaction,
-} from "@utils/transactionCategorization";
+import { inferPaymentModeFromText, resolvePaymentMode } from "@utils/paymentModeInference";
+import { applyKnownUpiPayeeCategory, categorizeTransaction } from "@utils/transactionCategorization";
 
 import { parseStatementWithAi } from "@/lib/statement/aiParse";
 import type { ParsedStatementTransaction } from "@/lib/statement/types";
@@ -50,14 +62,37 @@ function normalizeAmount(val: string): number {
  */
 function cleanMerchantName(raw: string): string {
   let text = raw.trim();
-  // Strip trailing punctuation and common artifacts
   text = text.replace(/^[.\-,\s:]+|[.\-,\s:]+$/g, "");
-  // Remove "at" or "to" prefixes if captured
-  text = text.replace(/^(?:at|to|towards|for)\s+/i, "");
-  // Strip common trailing words like "on", "dated", "ref"
+  text = text.replace(/^(?:at|to|towards|for|info)\s*:?\s*/i, "");
   text = text.replace(/\s+(?:on|dated|ref|txn|avl|bal).*$/i, "");
-  // Limit length
-  return text.slice(0, 80).trim() || "Unknown Merchant";
+  return text.slice(0, 80).trim();
+}
+
+function isUsableMerchant(candidate: string): boolean {
+  if (!candidate || candidate.length < 2) return false;
+  if (ALERT_GENERIC_MERCHANT_FILLER.test(candidate)) return false;
+  if (ALERT_NON_MERCHANT_PHRASE.test(candidate)) return false;
+  if (/^(?:inr|rs\.?|₹)\s*[\d,]+(?:\.\d{1,2})?$/i.test(candidate)) return false;
+  return true;
+}
+
+function extractAlertMerchant(subject: string, bodyText: string): string | null {
+  const fullText = `${subject} ${bodyText}`;
+
+  const labeledMatch = fullText.match(ALERT_MERCHANT_LABEL_PATTERN) || fullText.match(ALERT_VPA_PATTERN);
+
+  if (labeledMatch?.[1]) {
+    const cleaned = cleanMerchantName(labeledMatch[1]);
+    if (isUsableMerchant(cleaned)) return cleaned;
+  }
+
+  for (const match of fullText.matchAll(ALERT_MERCHANT_PREP_PATTERN)) {
+    const cleaned = cleanMerchantName(match[1]);
+    if (isUsableMerchant(cleaned)) return cleaned;
+  }
+
+  const cleanedSubject = cleanMerchantName(subject.replace(ALERT_SUBJECT_NOISE_PATTERN, ""));
+  return isUsableMerchant(cleanedSubject) ? cleanedSubject : null;
 }
 
 /**
@@ -65,52 +100,32 @@ function cleanMerchantName(raw: string): string {
  * Prefer debit when both appear — UPI alerts often say "debited … credited to merchant".
  */
 function inferAlertType(fullText: string): TransactionType {
-  const hasDebit =
-    /\b(?:is\s+)?debited\b|\bspent\b|\bwithdrawn\b|\bcharged\b|\bpurchase\s+of\b|\bpaid\s+(?:via|to|using|for)\b|\bused\s+(?:for|at)\b|\btransaction\s+of\b/i.test(
-      fullText,
-    );
-  const hasCredit =
-    /\b(?:is\s+)?credited(?:\s+(?:with|by|to\s+your))?\b|\bdeposited\b|\brefund(?:ed)?\b|\breversed\b|\breceived\s+(?:INR|Rs\.?|₹)/i.test(
-      fullText,
-    );
+  const hasDebit = ALERT_DEBIT_TYPE_PATTERN.test(fullText);
+  const hasCredit = ALERT_CREDIT_TYPE_PATTERN.test(fullText);
 
   if (hasDebit) return "expense";
   if (hasCredit) return "income";
   return "expense";
 }
 
-function inferAlertPaymentMode(fullText: string): PaymentMode {
-  if (/upi|vpa|google\s*pay|gpay|phonepe|paytm/i.test(fullText)) {
-    return "UPI";
-  }
-  // CC alerts: "spent on Credit Card", "HDFC Bank Credit Card ending", Amex/OneCard/Slice
-  if (
-    /credit\s*card|amex|american\s*express|onecard|uni\s*card|slice\s*card|\bcc\s*xx|\bcard\s*ending|\bpos\s*purchase/i.test(
-      fullText,
-    )
-  ) {
-    return "Card";
-  }
-  if (/debit\s*card/i.test(fullText)) {
-    return "Card";
-  }
-  if (/net\s*banking|neft|rtgs|imps/i.test(fullText)) {
-    return "Net Banking";
-  }
-  if (/\bwallet\b|paytm\s*wallet|amazon\s*pay/i.test(fullText)) {
-    return "Wallet";
-  }
-  return "Other";
-}
-
 function resolveAlertCategory(merchant: string, type: TransactionType): string {
   const keyword = categorizeTransaction(merchant, type);
   const other = type === "income" ? INCOME_CATEGORIES.OTHER : EXPENSE_CATEGORIES.OTHER;
   const base =
-    keyword && keyword.toLowerCase() !== other.toLowerCase()
-      ? keyword
-      : resolveCategoryName(type, other).category;
+    keyword && keyword.toLowerCase() !== other.toLowerCase() ? keyword : resolveCategoryName(type, other).category;
   return applyKnownUpiPayeeCategory(merchant, type, base);
+}
+
+function withResolvedMode(
+  row: ParsedStatementTransaction,
+  contextText: string,
+): ParsedStatementTransaction {
+  const paymentMode = resolvePaymentMode(row.paymentMode ?? row.mode, contextText, row.title, row.description);
+  return {
+    ...row,
+    paymentMode,
+    mode: paymentMode,
+  };
 }
 
 /**
@@ -123,32 +138,19 @@ export function parseAlertEmailRegex(
 ): ParsedStatementTransaction | null {
   const fullText = `${subject} ${bodyText}`;
 
-  // Check if this looks like a transaction email at all
-  const isTxn =
-    /debited|credited|spent|withdrawn|transferred|transaction\s*alert|paid\s*via|charged|purchase\s*of/i.test(
-      fullText,
-    );
-  if (!isTxn) return null;
+  if (!ALERT_TXN_CUE_PATTERN.test(fullText)) return null;
 
   const type = inferAlertType(fullText);
-  const paymentMode = inferAlertPaymentMode(fullText);
+  const paymentMode = inferPaymentModeFromText(fullText);
 
-  // Extract amount — Matches: INR 1,234.50, Rs. 1,234, Rs 1234, etc.
-  const amountMatch = fullText.match(/(?:INR|Rs\.?|₹)\s*([\d,]+(?:\.\d{1,2})?)/i);
+  const amountMatch = fullText.match(ALERT_AMOUNT_PATTERN);
   if (!amountMatch) return null;
 
   const amount = normalizeAmount(amountMatch[1]);
   if (amount <= 0) return null;
 
-  // Extract merchant / payee
-  const merchantMatch =
-    fullText.match(
-      /(?:at|to|towards|for|info:)\s+([A-Za-z0-9\s\-&.'_]{2,40}?)(?:\s+(?:on|dated|ref|avl|bal|using|via|through|\.))/i,
-    ) || fullText.match(/VPA\s+([A-Za-z0-9.\-_@]+)/i);
-
-  const merchant = merchantMatch
-    ? cleanMerchantName(merchantMatch[1])
-    : cleanMerchantName(subject.replace(/transaction\s*alert|bank|alert|hdfc|icici|sbi/gi, ""));
+  const merchant = extractAlertMerchant(subject, bodyText);
+  if (!merchant) return null;
 
   const date = parseDate(emailDate);
   const category = resolveAlertCategory(merchant, type);
@@ -179,19 +181,19 @@ export async function parseEmailAlert(
   const plainText = bodyText.trim() || cleanHtmlToText(bodyHtml);
   if (!plainText) return [];
 
-  // 1. Try fast local regex
+  const contextText = `${subject} ${plainText}`;
+
   const regexResult = parseAlertEmailRegex(subject, plainText, emailDate);
   if (regexResult) {
     return [regexResult];
   }
 
-  // 2. If it mentions money or debits/credits but regex missed, use Gemini AI parser
-  if (/(?:INR|Rs\.?|₹|\bdebited\b|\bcredited\b|\bstatement\b)/i.test(plainText)) {
+  if (ALERT_MONEY_CUE_PATTERN.test(plainText) || ALERT_MONEY_CUE_PATTERN.test(subject)) {
     try {
       const promptSnippet = `Subject: ${subject}\nDate: ${emailDate || ""}\nBody:\n${plainText.slice(0, 2000)}`;
       const aiResults = await parseStatementWithAi(promptSnippet);
       if (aiResults && aiResults.length > 0) {
-        return aiResults;
+        return aiResults.map((row) => withResolvedMode(row, contextText));
       }
     } catch {
       // Ignore AI parsing errors in alert loop
@@ -199,4 +201,9 @@ export async function parseEmailAlert(
   }
 
   return [];
+}
+
+/** @deprecated Prefer inferPaymentModeFromText — kept for call-site clarity in tests. */
+export function inferAlertPaymentMode(fullText: string): PaymentMode {
+  return inferPaymentModeFromText(fullText);
 }

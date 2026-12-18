@@ -51,12 +51,17 @@ export const GMAIL_DEFAULTS = {
    * Manual sync default. 30 days covers the current statement cycle.
    */
   DAYS_BACK: 30,
+  /** Clamp client-supplied lookback on sync (days). */
+  MIN_DAYS_BACK: 1,
+  MAX_DAYS_BACK: 365,
   /**
    * Cap on messages fetched per sync. Was 35 — daily UPI/CC alerts alone exceed that
    * in ~2 weeks and silently dropped e-statement PDFs past maxResults.
    * Gmail list API returns ≤500/page; client paginates up to this cap.
    */
-  MAX_SEARCH_RESULTS: 150,
+  MAX_SEARCH_RESULTS: 250,
+  /** Floor for client-supplied maxEmails on sync. */
+  MIN_SEARCH_RESULTS: 1,
   /** Gmail list API page size (API max 500). */
   SEARCH_PAGE_SIZE: 100,
   /**

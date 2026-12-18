@@ -1,0 +1,35 @@
+---
+description: Agent model selection — heavy for research only; light for implementation
+alwaysApply: true
+---
+
+# Agent model policy (Budgety)
+
+## Heavy / research models (research-only)
+
+Use a **high-level / heavy model** for research-only tasks. **Do not lock research to Gemini, Cursor, or Carbon.**
+
+Select dynamically based on the specific research requirements — pick whichever available heavy model best fits the task (e.g. Claude Fable when available and policy-acked, Gemini Carbon, Claude Opus, or other strong research models in the allowed list). Match the model to the job: deep UX synthesis, security investigation, architecture research, etc.
+
+Research-only examples:
+
+- UX / design-pattern research
+- Investigations that are research-mode (not code implementation)
+- Documenting research findings into plans or `docs/investigations/`
+
+## Light / free models for everything else
+
+For all other agent work, prefer free or smaller/lighter models (e.g. Composer, Haiku, Flash):
+
+- Implementation, coding, refactoring, optimization
+- Tests, ESLint, Playwright, browser verification
+- Bug fixes, responsive/mobile UI, design-token application
+- Any non-research subagent task
+
+## Unchanged
+
+The **Category API Gemini fallback chain** in application runtime (`geminiClient` / `CATEGORY_AI`) is product code — not agent model selection.
+
+## Do not
+
+Do not edit the Gmail money sync plan file when applying this policy.

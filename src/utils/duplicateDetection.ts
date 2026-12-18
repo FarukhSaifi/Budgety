@@ -8,6 +8,9 @@ export interface DuplicateCheckable {
   amount: number;
   description?: string;
   title?: string;
+  /** Gmail message id — when present, re-sync of the same mail hard-dedupes. */
+  sourceMessageId?: string;
+  sourceAttachmentId?: string;
 }
 
 function normalizeDescription(description: string | undefined | null): string {
@@ -35,11 +38,27 @@ function amountsEqual(amount1: number, amount2: number, tolerance = AMOUNT_TOLER
   return Math.abs(amount1 - amount2) < tolerance;
 }
 
-function duplicateKey(tx: DuplicateCheckable): string {
+/** Money identity: date + type + normalized merchant + amount (±0.01). */
+export function moneyIdentityKey(tx: DuplicateCheckable): string {
   return `${normalizeDateKey(tx.date)}|${tx.type}|${getDescription(tx)}|${Number(tx.amount).toFixed(2)}`;
 }
 
-/** True when date, type, amount (±0.01), and normalized description match. */
+/**
+ * Gmail provenance identity when message id is known.
+ * - Alerts (no attachment): messageId + date/type/amount (merchant wording may drift on re-parse).
+ * - Statements (attachment id): include money identity so same-day same-amount siblings stay distinct.
+ */
+export function sourceIdentityKey(tx: DuplicateCheckable): string | null {
+  const messageId = tx.sourceMessageId?.trim();
+  if (!messageId) return null;
+  const attachment = (tx.sourceAttachmentId || "").trim();
+  if (attachment) {
+    return `msg:${messageId}|att:${attachment}|${moneyIdentityKey(tx)}`;
+  }
+  return `msg:${messageId}|${normalizeDateKey(tx.date)}|${tx.type}|${Number(tx.amount).toFixed(2)}`;
+}
+
+/** True when date, type, amount (±0.01), and normalized description/title match. */
 export function isDuplicateTransaction(
   transaction1: DuplicateCheckable | null | undefined,
   transaction2: DuplicateCheckable | null | undefined,
@@ -55,12 +74,27 @@ export function isDuplicateTransaction(
   return getDescription(transaction1) === getDescription(transaction2);
 }
 
+/** Same Gmail mail + amount/date/type (description may drift slightly across re-parses). */
+export function isSourceDuplicate(
+  transaction1: DuplicateCheckable | null | undefined,
+  transaction2: DuplicateCheckable | null | undefined,
+): boolean {
+  if (!transaction1 || !transaction2) return false;
+  const a = sourceIdentityKey(transaction1);
+  const b = sourceIdentityKey(transaction2);
+  if (!a || !b) return false;
+  return a === b;
+}
+
 export function hasDuplicate(
   newTransaction: DuplicateCheckable,
   existingTransactions: DuplicateCheckable[] | Transaction[],
 ): boolean {
   if (!newTransaction || !existingTransactions?.length) return false;
-  return existingTransactions.some((existing) => isDuplicateTransaction(newTransaction, existing));
+  return existingTransactions.some(
+    (existing) =>
+      isDuplicateTransaction(newTransaction, existing) || isSourceDuplicate(newTransaction, existing),
+  );
 }
 
 export interface DuplicateGroup {
@@ -84,7 +118,7 @@ export function findDuplicates(transactions: DuplicateCheckable[]): DuplicateGro
 
     for (let j = i + 1; j < transactions.length; j++) {
       if (processed.has(j)) continue;
-      if (isDuplicateTransaction(transaction, transactions[j])) {
+      if (isDuplicateTransaction(transaction, transactions[j]) || isSourceDuplicate(transaction, transactions[j])) {
         duplicateGroup.push(transactions[j]);
         duplicateIndices.push(j);
         processed.add(j);
@@ -120,7 +154,7 @@ export interface FilterDuplicatesResult {
 
 /**
  * Filters out rows that match existing transactions (or earlier rows in the batch)
- * by date + type + amount + normalized description/title.
+ * by money identity and/or Gmail source identity.
  */
 export function filterDuplicates<T extends DuplicateCheckable>(
   transactions: T[],
@@ -132,13 +166,18 @@ export function filterDuplicates<T extends DuplicateCheckable>(
 
   const filtered: T[] = [];
   const duplicates: FilteredDuplicate[] = [];
-  const existingSet = new Set(existingTransactions.map(duplicateKey));
-  const seenInBatch = new Set<string>();
+  const existingMoney = new Set(existingTransactions.map(moneyIdentityKey));
+  const existingSource = new Set(
+    existingTransactions.map(sourceIdentityKey).filter((k): k is string => Boolean(k)),
+  );
+  const seenMoney = new Set<string>();
+  const seenSource = new Set<string>();
 
   transactions.forEach((transaction, index) => {
-    const key = duplicateKey(transaction);
+    const moneyKey = moneyIdentityKey(transaction);
+    const sourceKey = sourceIdentityKey(transaction);
 
-    if (existingSet.has(key)) {
+    if (existingMoney.has(moneyKey) || (sourceKey && existingSource.has(sourceKey))) {
       duplicates.push({
         transaction,
         index,
@@ -147,7 +186,7 @@ export function filterDuplicates<T extends DuplicateCheckable>(
       return;
     }
 
-    if (seenInBatch.has(key)) {
+    if (seenMoney.has(moneyKey) || (sourceKey && seenSource.has(sourceKey))) {
       duplicates.push({
         transaction,
         index,
@@ -156,7 +195,8 @@ export function filterDuplicates<T extends DuplicateCheckable>(
       return;
     }
 
-    seenInBatch.add(key);
+    seenMoney.add(moneyKey);
+    if (sourceKey) seenSource.add(sourceKey);
     filtered.push(transaction);
   });
 

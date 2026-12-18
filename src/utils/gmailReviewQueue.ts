@@ -1,5 +1,6 @@
 import { GMAIL_DEFAULTS } from "@constants";
 
+import { moneyIdentityKey, sourceIdentityKey } from "@utils/duplicateDetection";
 import { parsedToStaging, type StagingRow } from "@utils/importHelpers";
 
 import type { ParsedStatementTransaction } from "@/lib/statement/types";
@@ -46,6 +47,27 @@ function isParsedTransaction(value: unknown): value is ParsedStatementTransactio
   );
 }
 
+/** Stable identity for review-queue merge (Gmail source preferred, else money key). */
+function reviewIdentity(row: StagingRow): string {
+  const source = sourceIdentityKey({
+    date: row.date,
+    type: row.type,
+    amount: row.amount,
+    title: row.title,
+    description: row.title,
+    sourceMessageId: row.sourceMessageId,
+    sourceAttachmentId: row.sourceAttachmentId,
+  });
+  if (source) return source;
+  return moneyIdentityKey({
+    date: row.date,
+    type: row.type,
+    amount: row.amount,
+    title: row.title,
+    description: row.title,
+  });
+}
+
 /** Normalize StagingRow[] or parsed Gmail/statement txs into staging rows. */
 export function normalizeReviewStaging(incoming: ReviewStagingIncoming): StagingRow[] {
   const list = incoming ?? [];
@@ -90,21 +112,23 @@ export function writeReviewStaging(userId: string, items: StagingRow[]): void {
 }
 
 /**
- * Merge incoming rows into the session review queue (dedupe by staging key).
- * Accepts StagingRow[] or ParsedStatementTransaction[].
+ * Merge incoming rows into the session review queue.
+ * Hard-dedupes by Gmail source identity and money key so re-sync cannot twin-stage.
  */
 export function mergeReviewStaging(userId: string, incoming: ReviewStagingIncoming): StagingRow[] {
   const nextIncoming = normalizeReviewStaging(incoming);
   if (nextIncoming.length === 0) return readReviewStaging(userId);
 
-  const byKey = new Map<string, StagingRow>();
+  const byIdentity = new Map<string, StagingRow>();
   for (const row of readReviewStaging(userId)) {
-    byKey.set(row.key, row);
+    byIdentity.set(reviewIdentity(row), row);
   }
   for (const row of nextIncoming) {
-    byKey.set(row.key, row);
+    const id = reviewIdentity(row);
+    if (byIdentity.has(id)) continue;
+    byIdentity.set(id, row);
   }
-  const merged = [...byKey.values()];
+  const merged = [...byIdentity.values()];
   writeReviewStaging(userId, merged);
   return merged;
 }

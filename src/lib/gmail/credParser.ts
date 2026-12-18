@@ -236,6 +236,7 @@ export function toCredSpendTransaction(parsed: ParsedCredEmail): ParsedStatement
     imported: true,
     description: title,
     mode: paymentMode,
+    sourceMessageId: parsed.messageId,
   };
 }
 

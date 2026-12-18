@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { CRED_ERROR_MESSAGES, GMAIL_DEFAULTS, GMAIL_ERROR_MESSAGES } from "@constants";
+import { API_RATE_LIMIT, CRED_ERROR_MESSAGES, ERROR_MESSAGES, GMAIL_DEFAULTS, GMAIL_ERROR_MESSAGES } from "@constants";
 
 import type { GmailLockedAttachment, GmailSyncResponse } from "@/types/gmail";
 
@@ -21,6 +21,7 @@ import {
 } from "@/lib/gmail/gmailClient";
 import { buildLockedAttachmentMeta } from "@/lib/gmail/lockedAttachmentMeta";
 import { updateLastSync } from "@/lib/gmail/storage";
+import { checkRateLimit } from "@/lib/rateLimit";
 import { flagNearDuplicatesWithAi } from "@/lib/statement/aiNearDuplicate";
 import { parseStatementWithAi } from "@/lib/statement/aiParse";
 import { parsePdfStatementChunked } from "@/lib/statement/chunkedParse";
@@ -31,6 +32,18 @@ import { requireOwnedUserId, UserAuthError } from "@/lib/userAuth";
 
 import type { MessageParseResult, SyncRequestBody } from "./route.types";
 
+function clampInt(value: unknown, fallback: number, min: number, max: number): number {
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.floor(n)));
+}
+
+function isIsoDateString(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const t = Date.parse(value);
+  return Number.isFinite(t);
+}
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 /** Must be a literal — Next.js segment config is statically analyzed (see GMAIL_DEFAULTS.MAX_DURATION_SECONDS). */
@@ -38,6 +51,18 @@ export const maxDuration = 120;
 
 function lockedAttachmentId(messageId: string, attachmentId: string): string {
   return `${messageId}:${attachmentId}`;
+}
+
+function withGmailSource(
+  rows: ParsedStatementTransaction[],
+  messageId: string,
+  attachmentId?: string,
+): ParsedStatementTransaction[] {
+  return rows.map((row) => ({
+    ...row,
+    sourceMessageId: messageId,
+    ...(attachmentId ? { sourceAttachmentId: attachmentId } : {}),
+  }));
 }
 
 function isStatementAttachment(att: GmailAttachment): { isPdf: boolean; isCsv: boolean } {
@@ -157,7 +182,9 @@ async function processMessage(
         statementAtts.map((att) => parseAttachment(accessToken, msg, att, options.pdfPassword)),
       );
 
-      for (const settled of attResults) {
+      for (let i = 0; i < attResults.length; i++) {
+        const settled = attResults[i];
+        const att = statementAtts[i];
         if (settled.status === "rejected") {
           result.errors.push(
             GMAIL_ERROR_MESSAGES.ATTACHMENT_PARSE_FAILED.replace(
@@ -168,7 +195,9 @@ async function processMessage(
           continue;
         }
         const value = settled.value;
-        if (value.parsed.length) result.parsed.push(...value.parsed);
+        if (value.parsed.length) {
+          result.parsed.push(...withGmailSource(value.parsed, msg.id, att?.attachmentId));
+        }
         if (value.locked) result.locked.push(value.locked);
         if (value.error) result.errors.push(value.error);
       }
@@ -179,7 +208,7 @@ async function processMessage(
         const alertTxs = await parseEmailAlert(msg.subject, msg.bodyHtml, msg.bodyText, msg.date);
         if (alertTxs?.length) {
           result.alertEmailsFound = 1;
-          result.parsed.push(...alertTxs);
+          result.parsed.push(...withGmailSource(alertTxs, msg.id));
         }
       } catch {
         result.errors.push(GMAIL_ERROR_MESSAGES.ALERT_PARSE_FAILED);
@@ -196,14 +225,44 @@ export async function POST(request: Request) {
   try {
     const body = (await request.json().catch(() => ({}))) as SyncRequestBody;
     const { userId } = await requireOwnedUserId(request, body.userId);
-    const daysBack = body.daysBack ?? GMAIL_DEFAULTS.DAYS_BACK;
-    const startDate = body.startDate;
-    const endDate = body.endDate;
+
+    const rate = checkRateLimit(`gmail-sync:${userId}`, API_RATE_LIMIT.GMAIL_SYNC);
+    if (!rate.allowed) {
+      const retrySec = Math.max(1, Math.ceil(rate.retryAfterMs / 1000));
+      return NextResponse.json(
+        { error: ERROR_MESSAGES.API_RATE_LIMITED },
+        {
+          status: 429,
+          headers: {
+            "Retry-After": String(retrySec),
+            "X-RateLimit-Remaining": "0",
+          },
+        },
+      );
+    }
+
+    const daysBack = clampInt(
+      body.daysBack,
+      GMAIL_DEFAULTS.DAYS_BACK,
+      GMAIL_DEFAULTS.MIN_DAYS_BACK,
+      GMAIL_DEFAULTS.MAX_DAYS_BACK,
+    );
+    const startDate = isIsoDateString(body.startDate) ? body.startDate : undefined;
+    const endDate = isIsoDateString(body.endDate) ? body.endDate : undefined;
+    if (startDate && endDate && startDate > endDate) {
+      return NextResponse.json({ error: GMAIL_ERROR_MESSAGES.INVALID_DATE_RANGE }, { status: 400 });
+    }
     const includeAlerts = body.includeAlerts !== false;
     const includeAttachments = body.includeAttachments !== false;
     const includeCred = body.includeCred !== false;
-    const pdfPassword = body.pdfPassword?.trim() || undefined;
-    const existingTransactions = body.existingTransactions || [];
+    const pdfPassword = typeof body.pdfPassword === "string" ? body.pdfPassword.trim() || undefined : undefined;
+    const existingTransactions = Array.isArray(body.existingTransactions) ? body.existingTransactions : [];
+    const maxEmails = clampInt(
+      body.maxEmails,
+      GMAIL_DEFAULTS.MAX_SEARCH_RESULTS,
+      GMAIL_DEFAULTS.MIN_SEARCH_RESULTS,
+      GMAIL_DEFAULTS.MAX_SEARCH_RESULTS,
+    );
 
     let accessToken: string;
     try {
@@ -224,7 +283,7 @@ export async function POST(request: Request) {
       includeAlerts,
       includeStatements: includeAttachments,
     });
-    const messages = await searchGmailMessages(accessToken, query, body.maxEmails || GMAIL_DEFAULTS.MAX_SEARCH_RESULTS);
+    const messages = await searchGmailMessages(accessToken, query, maxEmails);
 
     const messageResults = await runWithConcurrency(messages, GMAIL_DEFAULTS.SYNC_MESSAGE_CONCURRENCY, (item) =>
       processMessage(accessToken, item.id, {

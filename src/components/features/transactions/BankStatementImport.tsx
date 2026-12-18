@@ -11,9 +11,12 @@ import {
   type ReactNode,
 } from "react";
 
+import dynamic from "next/dynamic";
 import readXlsxFile from "read-excel-file/browser";
 
 import {
+  CURRENCY_SYMBOL,
+  DESIGN_SYSTEM_UI,
   ERROR_MESSAGES,
   GMAIL_DEFAULTS,
   GMAIL_ERROR_MESSAGES,
@@ -21,15 +24,16 @@ import {
   IMPORT_FILE_STATUS,
   IMPORT_JOB_STATUS,
   IMPORT_PREVIEW_SORT,
-  IMPORT_PREVIEW_SORT_KEYS,
   IMPORT_PROGRESS_STAGES,
   IMPORT_RECORD_STATUS,
   IMPORT_STREAM,
   IMPORT_STREAM_UI,
+  IMPORT_TRIAGE_FILTERS,
   PERCENTAGE_THRESHOLDS,
-  SORT_DIRECTIONS,
+  RESPONSIVE,
   STATEMENT_IMPORT,
   TIMEOUTS,
+  TRANSACTION_TYPES,
   UI_TEXT,
 } from "@constants";
 
@@ -39,14 +43,14 @@ import type { GmailLockedAttachment, GmailSyncResponse } from "@/types/gmail";
 
 import { Button } from "@components/common/Button";
 import { ConfirmDialog } from "@components/common/ConfirmDialog";
+import { DialogPrimaryButton } from "@components/common/DialogActions";
 import { ProgressPercent } from "@components/common/ProgressPercent";
-import { GmailSyncPanel } from "@components/features/transactions/GmailSyncPanel";
+import { Spinner } from "@components/common/Spinner";
 import ImportPreviewRow from "@components/features/transactions/ImportPreviewRow";
+import { ImportPreviewTable } from "@components/features/transactions/ImportPreviewTable";
 import { ImportStepper, type ImportStep } from "@components/features/transactions/ImportStepper";
 import {
   AddIcon,
-  ArrowDownwardIcon,
-  ArrowUpwardIcon,
   BoltIcon,
   CloseIcon,
   CloudUploadIcon,
@@ -58,10 +62,12 @@ import {
   ListAltIcon,
   ShieldLockIcon,
   VisibilityIcon,
+  VisibilityOffIcon,
   WarningIcon,
 } from "@components/icons";
 import { TransactionModal } from "@components/screens/transactions/TransactionModal";
 
+import { useCurrencyFormatter } from "@hooks/useCurrencyFormatter";
 import { useDuplicateKeys } from "@hooks/useDuplicateKeys";
 import { useEstimatedProgress } from "@hooks/useEstimatedProgress";
 import { useAppDispatch, useAppSelector } from "@store/hooks";
@@ -74,7 +80,7 @@ import {
 import { detectColumnMapping, extractTransactionData } from "@utils/bankStatementParser";
 import { collectNovelCategories } from "@utils/categoryNormalize";
 import { cn } from "@utils/cn";
-import { filterDuplicates } from "@utils/duplicateDetection";
+import { filterDuplicates, hasDuplicate } from "@utils/duplicateDetection";
 import { enrichStagingCategoriesWithAi } from "@utils/enrichStagingCategories";
 import { focusUiOnImported } from "@utils/focusUiOnImported";
 import { clearLockedQueue, mergeLockedQueue, readLockedQueue, removeLockedItem } from "@utils/gmailLockedQueue";
@@ -84,9 +90,8 @@ import {
   prepareRowForDuplicateCheck,
   rawRowsToStaging,
   sortStagingRows,
+  stagingRowNeedsReview,
   validateColumnMapping,
-  type ImportPreviewSortKey,
-  type SortDirection,
   type StagingRow,
 } from "@utils/importHelpers";
 import type { ImportStreamJob, ImportStreamProgress } from "@utils/importStream.types";
@@ -117,6 +122,26 @@ import type { Transaction } from "@/types";
 
 import type { BankStatementImportProps } from "./BankStatementImport.types";
 
+const GmailSyncPanel = dynamic(
+  () =>
+    import("@components/features/transactions/GmailSyncPanel").then((m) => ({
+      default: m.GmailSyncPanel,
+    })),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        className="mb-6 flex items-center justify-center gap-2 rounded-card border border-outline-variant/60 bg-card p-5 text-sm text-on-surface-variant shadow-card"
+        role="status"
+        aria-live="polite"
+      >
+        <Spinner className="h-4 w-4" />
+        <span>{DESIGN_SYSTEM_UI.GMAIL_PANEL_LOADING}</span>
+      </div>
+    ),
+  },
+);
+
 function isAcceptedFile(file: File): boolean {
   const name = file.name.toLowerCase();
   return STATEMENT_IMPORT.ACCEPTED_EXTENSIONS.some((ext) => name.endsWith(ext));
@@ -140,8 +165,12 @@ function withDuplicatesUnchecked(rows: StagingRow[], existing: Transaction[]): S
   return rows.map((row, i) => (dupSet.has(i) ? { ...row, selected: false } : row));
 }
 
+type ImportTriageFilter =
+  (typeof IMPORT_TRIAGE_FILTERS)[keyof typeof IMPORT_TRIAGE_FILTERS];
+
 export default function BankStatementImport({ onClose }: BankStatementImportProps) {
   const dispatch = useAppDispatch();
+  const { formatCurrency, numericClassName } = useCurrencyFormatter();
   const userId = useAppSelector((s) => s.auth.user?.uid);
   const transactions = useAppSelector((s) => s.transactions.items);
   const catalog = useAppSelector((s) => s.categories.items);
@@ -149,6 +178,7 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
 
   const [file, setFile] = useState<File | null>(null);
   const [staging, setStaging] = useState<StagingRow[]>([]);
+  const [triageFilter, setTriageFilter] = useState<ImportTriageFilter>(IMPORT_TRIAGE_FILTERS.ALL);
   const [parsing, setParsing] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importProgress, setImportProgress] = useState<ImportStreamProgress | null>(null);
@@ -161,6 +191,7 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
   const [parseError, setParseError] = useState<string | null>(null);
   const [pdfLocked, setPdfLocked] = useState(false);
   const [pdfPassword, setPdfPassword] = useState("");
+  const [showPdfPassword, setShowPdfPassword] = useState(false);
   const [pdfPasswordError, setPdfPasswordError] = useState<string | null>(null);
   const [gmailLockedQueue, setGmailLockedQueue] = useState<GmailLockedAttachment[]>([]);
   /** Session baseline for unlock progress (unlocked = baseline − remaining). */
@@ -168,8 +199,6 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
   const [unlockingGmail, setUnlockingGmail] = useState(false);
   const [showCleanupDialog, setShowCleanupDialog] = useState(false);
   const [isAddTransactionModalOpen, setIsAddTransactionModalOpen] = useState(false);
-  const [sortKey, setSortKey] = useState<ImportPreviewSortKey>(IMPORT_PREVIEW_SORT.DEFAULT_KEY);
-  const [sortDirection, setSortDirection] = useState<SortDirection>(IMPORT_PREVIEW_SORT.DEFAULT_DIRECTION);
   const [canRetryParse, setCanRetryParse] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const previewRef = useRef<HTMLElement>(null);
@@ -241,9 +270,16 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
 
   const duplicateKeys = useDuplicateKeys(staging, transactions);
 
-  const sortedStaging = useMemo(
-    () => sortStagingRows(staging, sortKey, sortDirection, duplicateKeys),
-    [staging, sortKey, sortDirection, duplicateKeys],
+  /** Mobile card list — default date sort (desktop TanStack owns interactive sort). */
+  const mobileStaging = useMemo(
+    () =>
+      sortStagingRows(
+        staging,
+        IMPORT_PREVIEW_SORT.DEFAULT_KEY,
+        IMPORT_PREVIEW_SORT.DEFAULT_DIRECTION,
+        duplicateKeys,
+      ),
+    [staging, duplicateKeys],
   );
 
   const importedTransactionsCount = useMemo(
@@ -252,6 +288,27 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
   );
 
   const selectedCount = useMemo(() => staging.filter((r) => r.selected).length, [staging]);
+
+  const importableSelectedRows = useMemo(
+    () => staging.filter((r) => r.selected && !duplicateKeys.has(r.key)),
+    [staging, duplicateKeys],
+  );
+
+  const selectedTotals = useMemo(() => {
+    let income = 0;
+    let expense = 0;
+    for (const row of importableSelectedRows) {
+      const abs = Math.abs(Number(row.amount) || 0);
+      if (row.type === TRANSACTION_TYPES.INCOME) income += abs;
+      else expense += abs;
+    }
+    return { income, expense };
+  }, [importableSelectedRows]);
+
+  const reviewCount = useMemo(
+    () => staging.filter((r) => stagingRowNeedsReview(r, duplicateKeys.has(r.key))).length,
+    [staging, duplicateKeys],
+  );
 
   const duplicateCount = duplicateKeys.size;
   const selectedDuplicateCount = useMemo(
@@ -266,6 +323,43 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
   const selectedAiDuplicateCount = useMemo(
     () => staging.filter((r) => r.selected && r.possibleAiDuplicate && !duplicateKeys.has(r.key)).length,
     [staging, duplicateKeys],
+  );
+
+  const totalFlaggedDuplicatesCount = duplicateCount + aiDuplicateCount;
+
+  useEffect(() => {
+    if (staging.length === 0 && triageFilter !== IMPORT_TRIAGE_FILTERS.ALL) {
+      setTriageFilter(IMPORT_TRIAGE_FILTERS.ALL);
+    }
+  }, [staging.length, triageFilter]);
+
+  const matchesTriageFilter = useCallback(
+    (row: StagingRow) => {
+      const isDup = duplicateKeys.has(row.key);
+      switch (triageFilter) {
+        case IMPORT_TRIAGE_FILTERS.SELECTED:
+          return row.selected && !isDup;
+        case IMPORT_TRIAGE_FILTERS.REVIEW:
+          return stagingRowNeedsReview(row, isDup);
+        case IMPORT_TRIAGE_FILTERS.DUPLICATES:
+          return isDup || Boolean(row.possibleAiDuplicate);
+        case IMPORT_TRIAGE_FILTERS.ALL:
+        default:
+          return true;
+      }
+    },
+    [duplicateKeys, triageFilter],
+  );
+
+  const filteredStaging = useMemo(
+    () => (triageFilter === IMPORT_TRIAGE_FILTERS.ALL ? staging : staging.filter(matchesTriageFilter)),
+    [matchesTriageFilter, staging, triageFilter],
+  );
+
+  const filteredMobileStaging = useMemo(
+    () =>
+      triageFilter === IMPORT_TRIAGE_FILTERS.ALL ? mobileStaging : mobileStaging.filter(matchesTriageFilter),
+    [matchesTriageFilter, mobileStaging, triageFilter],
   );
 
   const categorizedPct = useMemo(() => {
@@ -332,22 +426,6 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
       showInfo(UI_TEXT.IMPORT_NEW_CATEGORIES_ADDED.replace("{count}", String(toAdd.length)));
     },
     [catalog, dispatch, userId],
-  );
-
-  const handleSort = useCallback(
-    (key: ImportPreviewSortKey) => {
-      if (key === sortKey) {
-        setSortDirection((prevDir) => (prevDir === SORT_DIRECTIONS.ASC ? SORT_DIRECTIONS.DESC : SORT_DIRECTIONS.ASC));
-        return;
-      }
-      setSortKey(key);
-      setSortDirection(
-        key === IMPORT_PREVIEW_SORT_KEYS.DATE || key === IMPORT_PREVIEW_SORT_KEYS.AMOUNT
-          ? SORT_DIRECTIONS.DESC
-          : SORT_DIRECTIONS.ASC,
-      );
-    },
-    [sortKey],
   );
 
   const resetStaging = useCallback(() => {
@@ -640,7 +718,20 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
               sourceFileName: IMPORT_STREAM.FALLBACK_FILE_NAME,
             },
       );
-      setStaging((prev) => withDuplicatesUnchecked([...prev, ...withSource], transactions));
+      setStaging((prev) => {
+        const existingPrep = prev
+          .map((row) => prepareRowForDuplicateCheck(row))
+          .filter((x): x is NonNullable<typeof x> => x != null);
+        const novel: StagingRow[] = [];
+        for (const row of withSource) {
+          const prep = prepareRowForDuplicateCheck(row);
+          if (prep && hasDuplicate(prep, existingPrep)) continue;
+          novel.push(row);
+          if (prep) existingPrep.push(prep);
+        }
+        if (novel.length === 0) return prev;
+        return withDuplicatesUnchecked([...prev, ...novel], transactions);
+      });
     },
     [transactions],
   );
@@ -867,9 +958,14 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
     if (selected) void handleFile(selected);
   };
 
-  const handleToggle = useCallback((key: string, selected: boolean) => {
-    setStaging((prev) => prev.map((row) => (row.key === key ? { ...row, selected } : row)));
-  }, []);
+  const handleToggle = useCallback(
+    (key: string, selected: boolean) => {
+      // Exact hard duplicates cannot be selected for import.
+      if (selected && duplicateKeys.has(key)) return;
+      setStaging((prev) => prev.map((row) => (row.key === key ? { ...row, selected } : row)));
+    },
+    [duplicateKeys],
+  );
 
   const handleRowChange = useCallback((key: string, patch: Partial<StagingRow>) => {
     setStaging((prev) => prev.map((row) => (row.key === key ? { ...row, ...patch, userOverridden: true } : row)));
@@ -1021,7 +1117,7 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
       return;
     }
 
-    const selected = staging.filter((r) => r.selected);
+    const selected = staging.filter((r) => r.selected && !duplicateKeys.has(r.key));
     if (selected.length === 0) {
       showError(UI_TEXT.IMPORT_NONE_SELECTED);
       return;
@@ -1051,12 +1147,14 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
     }
 
     // Account for every staging row: selected → pending, deselected → skipped (flagged).
-    const job = createImportStreamJob(userId, staging);
+    // Hard duplicates are force-skipped at job creation (never written to the ledger).
+    const hardDuplicateKeys = new Set(duplicateKeys.keys());
+    const job = createImportStreamJob(userId, staging, { hardDuplicateKeys });
     // Persist best-effort; runImportStream + finishStreamResult warn if resume map is not durable.
     if (!writeImportStreamJob(userId, job)) {
       showInfo(IMPORT_STREAM_UI.PERSIST_FAILED);
     }
-    const selectedDupCount = selected.filter((r) => duplicateKeys.has(r.key)).length;
+    const selectedDupCount = selected.filter((r) => hardDuplicateKeys.has(r.key)).length;
     await executeImportStream(job, selectedDupCount);
   };
 
@@ -1154,8 +1252,30 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
   };
 
   const setAllSelected = (selected: boolean) => {
-    setStaging((prev) => prev.map((row) => ({ ...row, selected })));
+    setStaging((prev) =>
+      prev.map((row) => ({
+        ...row,
+        // Never select exact hard duplicates (AI near-dupes remain toggleable).
+        selected: selected ? !duplicateKeys.has(row.key) : false,
+      })),
+    );
   };
+
+  const toggleVisibleSelected = useCallback(
+    (selected: boolean) => {
+      const visibleKeys = new Set(filteredStaging.map((r) => r.key));
+      setStaging((prev) =>
+        prev.map((row) => {
+          if (!visibleKeys.has(row.key)) return row;
+          return {
+            ...row,
+            selected: selected ? !duplicateKeys.has(row.key) : false,
+          };
+        }),
+      );
+    },
+    [duplicateKeys, filteredStaging],
+  );
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6 bg-surface px-4 py-5 sm:px-6 md:space-y-8 md:py-6">
@@ -1167,13 +1287,16 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
               <h1 className="text-2xl font-semibold tracking-tight text-brand-deep md:text-[32px] md:leading-10">
                 {UI_TEXT.IMPORT_TRANSACTIONS}
               </h1>
-              <p className="mt-1 text-sm text-gray-500 md:text-base">{UI_TEXT.IMPORT_TRANSACTIONS_SUBTITLE}</p>
+              <p className="mt-1 text-sm text-on-surface-variant md:text-base">{UI_TEXT.IMPORT_TRANSACTIONS_SUBTITLE}</p>
             </div>
             {onClose && (
               <button
                 type="button"
                 onClick={onClose}
-                className="shrink-0 rounded-lg p-2 text-gray-400 transition-colors hover:bg-white hover:text-gray-600 md:hidden"
+                className={cn(
+                  "inline-flex shrink-0 items-center justify-center rounded-lg p-2 text-on-surface-variant transition-colors hover:bg-surface-low hover:text-brand-deep md:hidden",
+                  RESPONSIVE.TOUCH_TARGET_CLASS,
+                )}
                 aria-label={UI_TEXT.HIDE_IMPORT}
               >
                 <CloseIcon className="h-5 w-5" />
@@ -1182,14 +1305,14 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
           {onClose && (
             <Button
               type="button"
               variant="ghost"
-              size="sm"
+              size="md"
               onClick={onClose}
-              className="hidden md:inline-flex"
+              className="hidden min-h-11 md:inline-flex"
               leftIcon={<CloseIcon className="h-4 w-4" />}
             >
               {UI_TEXT.CANCEL}
@@ -1198,8 +1321,9 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
           <Button
             type="button"
             variant="outline"
-            size="sm"
+            size="md"
             onClick={onSupport}
+            className="min-h-11 w-full justify-center sm:w-auto"
             leftIcon={<HelpOutlineIcon className="h-4 w-4" />}
           >
             {UI_TEXT.IMPORT_SUPPORT}
@@ -1207,7 +1331,7 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
           <a
             href={UI_TEXT.SAMPLE_CSV_PATH}
             download={UI_TEXT.SAMPLE_CSV_FILENAME}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-primary-main px-3 text-sm font-medium text-white shadow-glow transition hover:bg-primary-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-main/40"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-primary-main px-4 text-sm font-medium text-white shadow-glow transition hover:bg-primary-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-main/40 sm:w-auto"
           >
             <DownloadIcon className="h-4 w-4" />
             {UI_TEXT.IMPORT_SAMPLE_CSV}
@@ -1215,12 +1339,13 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
           {importedTransactionsCount > 0 && (
             <Button
               variant="danger"
-              size="sm"
+              size="md"
               onClick={() => setShowCleanupDialog(true)}
+              className="min-h-11 w-full justify-center sm:w-auto"
               leftIcon={<DeleteIcon className="h-4 w-4" />}
             >
               <span className="hidden sm:inline">{UI_TEXT.CLEANUP_IMPORTED_DATA}</span>
-              <span className="sm:hidden">Cleanup</span>
+              <span className="sm:hidden">{UI_TEXT.CLEANUP_SHORT}</span>
               <span className="ml-1">({importedTransactionsCount})</span>
             </Button>
           )}
@@ -1234,13 +1359,13 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
           <h2 id="import-automation-heading" className="text-sm font-semibold text-brand-deep">
             {GMAIL_UI_TEXT.SECTION_AUTOMATION}
           </h2>
-          <p className="mt-0.5 text-xs text-gray-500">{GMAIL_UI_TEXT.SECTION_AUTOMATION_HINT}</p>
+          <p className="mt-0.5 text-xs text-on-surface-variant">{GMAIL_UI_TEXT.SECTION_AUTOMATION_HINT}</p>
         </div>
         <GmailSyncPanel onTransactionsFetched={handleGmailTransactions} />
       </section>
 
       {importedCount > 0 && (
-        <div className="flex flex-col gap-3 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-800 dark:text-income sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 rounded-lg border border-income/30 bg-success-soft px-4 py-3 text-sm font-medium text-income sm:flex-row sm:items-center sm:justify-between">
           <span>{UI_TEXT.IMPORT_SUCCESS_COUNT.replace("{count}", String(importedCount))}</span>
           <div className="flex flex-wrap gap-2">
             {lastImportBatchIds.length > 0 && (
@@ -1260,13 +1385,13 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
       {parseError && !parsing && (
         <div
           role="alert"
-          className="flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-4 text-sm text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100 sm:flex-row sm:items-start sm:justify-between"
+          className="flex flex-col gap-3 rounded-lg border border-warning/35 bg-warning-soft px-4 py-4 text-sm text-brand-deep sm:flex-row sm:items-start sm:justify-between"
         >
           <div className="flex items-start gap-3">
-            <WarningIcon className="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-300" />
+            <WarningIcon className="mt-0.5 h-5 w-5 shrink-0 text-warning" />
             <div>
               <p className="font-semibold">{UI_TEXT.IMPORT_PARSE_ERROR_TITLE}</p>
-              <p className="mt-1 text-amber-900/80 dark:text-amber-100/80">{parseError}</p>
+              <p className="mt-1 text-on-surface-variant">{parseError}</p>
             </div>
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">
@@ -1302,7 +1427,7 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
           <h2 id="import-manual-heading" className="text-sm font-semibold text-brand-deep">
             {GMAIL_UI_TEXT.SECTION_MANUAL}
           </h2>
-          <p className="mt-0.5 text-xs text-gray-500">{GMAIL_UI_TEXT.SECTION_MANUAL_HINT}</p>
+          <p className="mt-0.5 text-xs text-on-surface-variant">{GMAIL_UI_TEXT.SECTION_MANUAL_HINT}</p>
         </div>
         {/* Drop zone */}
         <div
@@ -1313,10 +1438,10 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
           onDragLeave={() => setDragOver(false)}
           onDrop={onDrop}
           className={cn(
-            "group relative cursor-pointer rounded-3xl border-2 border-dashed bg-white/60 px-4 py-10 text-center transition-all sm:py-14",
+            "group relative cursor-pointer rounded-xl border-2 border-dashed bg-card/80 px-4 py-10 text-center transition-colors duration-fast ease-standard sm:py-14",
             dragOver
               ? "border-primary-main bg-primary-soft/40"
-              : "border-primary-main/20 hover:border-primary-main/50 hover:bg-white",
+              : "border-outline-variant hover:border-primary-main/50 hover:bg-card",
             (parsing || parseProgress.visible) && "pointer-events-none opacity-70",
           )}
           onClick={() => inputRef.current?.click()}
@@ -1346,17 +1471,17 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
               <h3 className="text-lg font-semibold text-brand-deep sm:text-xl">
                 {file ? <span className="break-all">{file.name}</span> : UI_TEXT.UPLOAD_DROP_HINT}
               </h3>
-              <p className="mt-1 text-sm text-gray-500 md:text-base">
+              <p className="mt-1 text-sm text-on-surface-variant md:text-base">
                 {UI_TEXT.UPLOAD_BROWSE_HINT.replace("{maxMb}", String(maxFileMb()))}
               </p>
               <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-                <span className="rounded-lg bg-surface-low px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-gray-500">
+                <span className="rounded-lg bg-surface-low px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-on-surface-variant">
                   {UI_TEXT.IMPORT_EXT_CSV}
                 </span>
-                <span className="rounded-lg bg-surface-low px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-gray-500">
+                <span className="rounded-lg bg-surface-low px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-on-surface-variant">
                   {UI_TEXT.IMPORT_EXT_XLSX}
                 </span>
-                <span className="rounded-lg bg-surface-low px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-gray-500">
+                <span className="rounded-lg bg-surface-low px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-on-surface-variant">
                   {UI_TEXT.IMPORT_EXT_PDF}
                 </span>
               </div>
@@ -1367,7 +1492,7 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
 
       {/* Manual add fallback */}
       <div className="flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
-        <span className="text-xs font-medium uppercase tracking-wide text-gray-400">{UI_TEXT.AUTH_OR}</span>
+        <span className="text-xs font-medium uppercase tracking-wide text-on-surface-variant">{UI_TEXT.AUTH_OR}</span>
         <Button
           type="button"
           variant="outline"
@@ -1398,7 +1523,7 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
             </h2>
             <div className="flex min-w-0 flex-col items-start gap-1 sm:items-end">
               {pdfLocked && file ? (
-                <span className="truncate text-xs font-medium text-gray-500 sm:max-w-70 sm:text-sm">{file.name}</span>
+                <span className="truncate text-xs font-medium text-on-surface-variant sm:max-w-70 sm:text-sm">{file.name}</span>
               ) : null}
               {!pdfLocked && activeGmailLocked ? (
                 <>
@@ -1410,7 +1535,7 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
                       {activeGmailLocked.bankLabel || GMAIL_UI_TEXT.IMPORT_GMAIL_BANK_LABEL_FALLBACK}
                     </span>
                   </div>
-                  <span className="truncate text-xs font-medium text-gray-500 sm:max-w-70 sm:text-sm">
+                  <span className="truncate text-xs font-medium text-on-surface-variant sm:max-w-70 sm:text-sm">
                     {activeGmailLocked.filename}
                   </span>
                 </>
@@ -1425,7 +1550,7 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
           </div>
 
           <div className="space-y-4 px-4 py-5 sm:px-6">
-            <p className="text-sm text-gray-600 dark:text-on-surface-variant">
+            <p className="text-sm text-on-surface-variant dark:text-on-surface-variant">
               {pdfLocked ? UI_TEXT.IMPORT_PDF_LOCKED_BODY : GMAIL_UI_TEXT.IMPORT_GMAIL_LOCKED_BODY}
             </p>
 
@@ -1449,7 +1574,7 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
                       "inline-flex max-w-full items-center gap-1 truncate rounded-md px-2 py-0.5 text-[11px] font-medium",
                       index === 0
                         ? "bg-amber-100 text-amber-900 dark:bg-amber-500/25 dark:text-amber-100"
-                        : "bg-surface-low text-gray-500 dark:text-on-surface-variant",
+                        : "bg-surface-low text-on-surface-variant dark:text-on-surface-variant",
                     )}
                   >
                     <span className="shrink-0 font-semibold text-primary-main dark:text-primary-light">
@@ -1467,10 +1592,10 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
               </label>
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                 <div className="relative flex-1">
-                  <KeyIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+                  <KeyIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-on-surface-variant" />
                   <input
                     id="import-pdf-password"
-                    type="password"
+                    type={showPdfPassword ? "text" : "password"}
                     autoComplete="off"
                     value={pdfPassword}
                     disabled={parsing || unlockingGmail}
@@ -1485,23 +1610,36 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
                         handleUnlockSubmit();
                       }
                     }}
-                    className="h-10 w-full rounded-xl border border-outline-variant bg-surface-low pl-9 pr-3 text-sm text-brand-deep outline-none ring-primary-main/30 placeholder:text-gray-400 focus:ring-2 disabled:opacity-60"
+                    className="h-10 w-full rounded-xl border border-outline-variant bg-surface-low pl-9 pr-10 text-sm text-brand-deep outline-none ring-primary-main/30 placeholder:text-on-surface-variant focus:ring-2 disabled:opacity-60"
                   />
+                  <button
+                    type="button"
+                    disabled={parsing || unlockingGmail}
+                    onClick={() => setShowPdfPassword((prev) => !prev)}
+                    aria-label={
+                      showPdfPassword ? DESIGN_SYSTEM_UI.HIDE_PASSWORD : DESIGN_SYSTEM_UI.SHOW_PASSWORD
+                    }
+                    className="absolute right-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-on-surface-variant transition-colors hover:bg-surface-container hover:text-brand-deep disabled:opacity-50"
+                  >
+                    {showPdfPassword ? (
+                      <VisibilityOffIcon className="h-4 w-4" aria-hidden />
+                    ) : (
+                      <VisibilityIcon className="h-4 w-4" aria-hidden />
+                    )}
+                  </button>
                 </div>
-                <Button
+                <DialogPrimaryButton
                   type="button"
-                  variant="primary"
-                  size="sm"
                   loading={parsing || unlockingGmail}
                   disabled={parsing || unlockingGmail || !pdfPassword.trim()}
                   onClick={handleUnlockSubmit}
                   className="sm:min-w-35"
                 >
                   {UI_TEXT.IMPORT_PDF_UNLOCK}
-                </Button>
+                </DialogPrimaryButton>
               </div>
               {!pdfLocked && activeGmailLocked ? (
-                <p className="text-xs leading-relaxed text-gray-500 dark:text-on-surface-variant">
+                <p className="text-xs leading-relaxed text-on-surface-variant dark:text-on-surface-variant">
                   <span className="font-semibold text-brand-deep/80 dark:text-on-surface">
                     {GMAIL_UI_TEXT.IMPORT_GMAIL_PASSWORD_HINT_LABEL}:{" "}
                   </span>
@@ -1562,29 +1700,40 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
 
       {/* Preview */}
       {staging.length > 0 && (
-        <section ref={previewRef} className="overflow-hidden rounded-3xl border border-gray-100 bg-white shadow-card">
+        <section
+          ref={previewRef}
+          className="overflow-hidden rounded-lg border border-outline-variant/60 bg-card shadow-card"
+        >
           <div
             role="status"
-            className="border-b border-primary-main/15 bg-primary-main/5 px-4 py-3 text-sm font-semibold text-brand-deep sm:px-6"
+            className="border-b border-primary-main/15 bg-primary-soft/40 px-4 py-3 text-sm font-semibold text-brand-deep sm:px-6"
           >
             {UI_TEXT.IMPORT_READY_TO_REVIEW.replace("{count}", String(staging.length))}
           </div>
-          <div className="flex flex-col gap-3 border-b border-gray-100 bg-white/80 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div className="flex flex-col gap-3 border-b border-outline-variant/60 bg-card px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
             <h2 className="flex items-center gap-2 text-lg font-semibold text-brand-deep">
               <ListAltIcon className="h-5 w-5 text-primary-main" />
               {UI_TEXT.IMPORT_PREVIEW_TITLE}
             </h2>
-            <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-gray-500 sm:gap-3 sm:text-sm">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-on-surface-variant sm:gap-3 sm:text-sm">
               <span>
                 {UI_TEXT.IMPORT_AUTO_MAPPING}{" "}
                 <span className="font-semibold text-income">{UI_TEXT.IMPORT_AUTO_MAPPING_ACTIVE}</span>
               </span>
-              <span className="hidden h-4 w-px bg-gray-200 sm:block" aria-hidden />
+              <span className="hidden h-4 w-px bg-outline-variant sm:block" aria-hidden />
               <span>{UI_TEXT.IMPORT_TRANSACTIONS_FOUND.replace("{count}", String(staging.length))}</span>
-              <button type="button" onClick={() => setAllSelected(true)} className="text-primary-main hover:underline">
+              <button
+                type="button"
+                onClick={() => setAllSelected(true)}
+                className="inline-flex min-h-11 items-center text-primary-main hover:underline"
+              >
                 {UI_TEXT.IMPORT_SELECT_ALL}
               </button>
-              <button type="button" onClick={() => setAllSelected(false)} className="text-gray-500 hover:underline">
+              <button
+                type="button"
+                onClick={() => setAllSelected(false)}
+                className="inline-flex min-h-11 items-center text-on-surface-variant hover:underline"
+              >
                 {UI_TEXT.IMPORT_DESELECT_ALL}
               </button>
             </div>
@@ -1593,9 +1742,9 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
           {duplicateCount > 0 ? (
             <div
               role="status"
-              className="flex items-start gap-3 border-b border-amber-200/80 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100 sm:px-6"
+              className="flex items-start gap-3 border-b border-warning/30 bg-warning-soft px-4 py-3 text-sm text-brand-deep sm:px-6"
             >
-              <WarningIcon className="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-300" />
+              <WarningIcon className="mt-0.5 h-5 w-5 shrink-0 text-warning" />
               <p className="font-medium">
                 {selectedDuplicateCount > 0
                   ? UI_TEXT.IMPORT_DUPLICATE_BANNER.replace("{count}", String(duplicateCount)).replace(
@@ -1610,9 +1759,9 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
           {aiDuplicateCount > 0 ? (
             <div
               role="status"
-              className="flex items-start gap-3 border-b border-sky-200/80 bg-sky-50 px-4 py-3 text-sm text-sky-950 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-100 sm:px-6"
+              className="flex items-start gap-3 border-b border-info/30 bg-info-soft px-4 py-3 text-sm text-brand-deep sm:px-6"
             >
-              <WarningIcon className="mt-0.5 h-5 w-5 shrink-0 text-sky-700 dark:text-sky-300" />
+              <WarningIcon className="mt-0.5 h-5 w-5 shrink-0 text-info" />
               <p className="font-medium">
                 {selectedAiDuplicateCount > 0
                   ? UI_TEXT.IMPORT_AI_DUPLICATE_BANNER.replace("{count}", String(aiDuplicateCount)).replace(
@@ -1624,79 +1773,103 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
             </div>
           ) : null}
 
-          <div className="hidden max-h-[50vh] overflow-auto lg:block">
-            <table className="w-full text-left">
-              <thead className="sticky top-0 z-10 bg-surface-low/90 backdrop-blur dark:bg-surface-low/95">
-                <tr className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
-                  <th className="px-4 py-3 text-center sm:px-6">✓</th>
-                  <ImportSortableHeader
-                    label={UI_TEXT.DATE}
-                    columnKey={IMPORT_PREVIEW_SORT_KEYS.DATE}
-                    activeKey={sortKey}
-                    direction={sortDirection}
-                    onSort={handleSort}
-                  />
-                  <ImportSortableHeader
-                    label={UI_TEXT.DESCRIPTION}
-                    columnKey={IMPORT_PREVIEW_SORT_KEYS.DESCRIPTION}
-                    activeKey={sortKey}
-                    direction={sortDirection}
-                    onSort={handleSort}
-                  />
-                  <ImportSortableHeader
-                    label={UI_TEXT.CATEGORY_PLACEHOLDER}
-                    columnKey={IMPORT_PREVIEW_SORT_KEYS.CATEGORY}
-                    activeKey={sortKey}
-                    direction={sortDirection}
-                    onSort={handleSort}
-                  />
-                  <ImportSortableHeader
-                    label={UI_TEXT.AMOUNT}
-                    columnKey={IMPORT_PREVIEW_SORT_KEYS.AMOUNT}
-                    activeKey={sortKey}
-                    direction={sortDirection}
-                    onSort={handleSort}
-                  />
-                  <ImportSortableHeader
-                    label={UI_TEXT.STATUS}
-                    columnKey={IMPORT_PREVIEW_SORT_KEYS.STATUS}
-                    activeKey={sortKey}
-                    direction={sortDirection}
-                    onSort={handleSort}
-                  />
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-outline-variant/40">
-                {sortedStaging.map((row) => (
-                  <ImportPreviewRow
-                    key={row.key}
-                    row={row}
-                    isDuplicate={duplicateKeys.has(row.key)}
-                    duplicateReason={duplicateKeys.get(row.key)}
-                    onToggle={handleToggle}
-                    onRowChange={handleRowChange}
-                    variant="table"
-                  />
-                ))}
-              </tbody>
-            </table>
+          {/* Exception triage filter pills */}
+          <div
+            role="radiogroup"
+            aria-label={DESIGN_SYSTEM_UI.IMPORT_FILTER_ARIA}
+            className="flex flex-wrap items-center gap-1.5 border-b border-outline-variant/60 bg-surface-low/60 px-4 py-2.5 sm:px-6"
+          >
+            {(
+              [
+                {
+                  id: IMPORT_TRIAGE_FILTERS.ALL,
+                  label: DESIGN_SYSTEM_UI.IMPORT_FILTER_ALL,
+                  count: staging.length,
+                },
+                {
+                  id: IMPORT_TRIAGE_FILTERS.SELECTED,
+                  label: DESIGN_SYSTEM_UI.IMPORT_FILTER_SELECTED,
+                  count: importableSelectedRows.length,
+                },
+                {
+                  id: IMPORT_TRIAGE_FILTERS.REVIEW,
+                  label: DESIGN_SYSTEM_UI.IMPORT_FILTER_REVIEW,
+                  count: reviewCount,
+                },
+                {
+                  id: IMPORT_TRIAGE_FILTERS.DUPLICATES,
+                  label: DESIGN_SYSTEM_UI.IMPORT_FILTER_DUPLICATES,
+                  count: totalFlaggedDuplicatesCount,
+                },
+              ] as const
+            ).map((pill) => {
+              const active = triageFilter === pill.id;
+              return (
+                <button
+                  key={pill.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => setTriageFilter(pill.id)}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-colors duration-fast ease-standard",
+                    active
+                      ? "bg-primary-light text-white shadow-card"
+                      : "border border-outline-variant/60 bg-card text-on-surface-variant hover:text-brand-deep",
+                  )}
+                >
+                  <span>{pill.label}</span>
+                  <span
+                    className={cn(
+                      "rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums",
+                      active ? "bg-white/20 text-white" : "bg-surface-low text-brand-deep",
+                    )}
+                  >
+                    {pill.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="hidden lg:block">
+            <ImportPreviewTable
+              rows={filteredStaging}
+              duplicateKeys={duplicateKeys}
+              onToggle={handleToggle}
+              onRowChange={handleRowChange}
+              onToggleAll={toggleVisibleSelected}
+              emptyMessage={
+                triageFilter === IMPORT_TRIAGE_FILTERS.ALL
+                  ? DESIGN_SYSTEM_UI.EMPTY_TABLE
+                  : DESIGN_SYSTEM_UI.IMPORT_FILTER_EMPTY
+              }
+            />
           </div>
 
           <div className="max-h-[50vh] space-y-2 overflow-y-auto p-3 lg:hidden">
-            {sortedStaging.map((row) => (
-              <ImportPreviewRow
-                key={row.key}
-                row={row}
-                isDuplicate={duplicateKeys.has(row.key)}
-                duplicateReason={duplicateKeys.get(row.key)}
-                onToggle={handleToggle}
-                onRowChange={handleRowChange}
-                variant="card"
-              />
-            ))}
+            {filteredMobileStaging.length === 0 ? (
+              <p className="py-8 text-center text-sm text-on-surface-variant">
+                {triageFilter === IMPORT_TRIAGE_FILTERS.ALL
+                  ? DESIGN_SYSTEM_UI.EMPTY_TABLE
+                  : DESIGN_SYSTEM_UI.IMPORT_FILTER_EMPTY}
+              </p>
+            ) : (
+              filteredMobileStaging.map((row) => (
+                <ImportPreviewRow
+                  key={row.key}
+                  row={row}
+                  isDuplicate={duplicateKeys.has(row.key)}
+                  duplicateReason={duplicateKeys.get(row.key)}
+                  onToggle={handleToggle}
+                  onRowChange={handleRowChange}
+                  variant="card"
+                />
+              ))
+            )}
           </div>
 
-          <div className="flex flex-col gap-4 border-t border-gray-100 bg-white px-4 py-4 sm:px-6">
+          <div className="flex flex-col gap-4 border-t border-outline-variant/60 bg-card px-4 py-4 sm:px-6">
             {(importing || importProgress) && importProgress ? (
               <div className="w-full space-y-2">
                 <ProgressPercent
@@ -1712,14 +1885,14 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
                     .replace("{rows}", String(importProgress.totalRecords))}
                   ariaLabel={IMPORT_STREAM_UI.PROGRESS_ARIA}
                 />
-                <p className="text-xs text-gray-500">
+                <p className="text-xs tabular-nums text-on-surface-variant">
                   {IMPORT_STREAM_UI.RECORDS_SUMMARY.replace("{imported}", String(importProgress.importedRecords))
                     .replace("{failed}", String(importProgress.failedRecords))
                     .replace("{skipped}", String(importProgress.skippedRecords))
                     .replace("{pending}", String(importProgress.pendingRecords))}
                 </p>
                 {streamJobSnapshot ? (
-                  <p className="text-xs text-gray-500">
+                  <p className="text-xs tabular-nums text-on-surface-variant">
                     {IMPORT_STREAM_UI.FILES_SUMMARY.replace(
                       "{imported}",
                       String(streamJobSnapshot.files.filter((f) => f.status === IMPORT_FILE_STATUS.IMPORTED).length),
@@ -1744,14 +1917,43 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
                 ) : null}
               </div>
             ) : null}
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-3">
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary-main/10 text-primary-main">
-                  <BoltIcon className="h-4 w-4" />
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary-main">
+                    <BoltIcon className="h-4 w-4" aria-hidden />
+                  </div>
+                  <p className="text-xs font-medium text-on-surface-variant sm:text-sm">
+                    {UI_TEXT.IMPORT_AI_SUGGESTED.replace("{pct}", String(categorizedPct))}
+                  </p>
                 </div>
-                <p className="text-xs font-medium text-gray-500 sm:text-sm">
-                  {UI_TEXT.IMPORT_AI_SUGGESTED.replace("{pct}", String(categorizedPct))}
-                </p>
+                <span className="hidden h-4 w-px bg-outline-variant/60 sm:block" aria-hidden />
+                <div
+                  aria-live="polite"
+                  className={cn(
+                    "inline-flex flex-wrap items-center gap-2 rounded-md border border-outline-variant/60 bg-surface-low px-2.5 py-1 text-xs font-medium text-on-surface-variant",
+                    numericClassName,
+                  )}
+                >
+                  <span className="font-semibold text-brand-deep">
+                    {DESIGN_SYSTEM_UI.IMPORT_SELECTED_SUMMARY.replace(
+                      "{count}",
+                      String(importableSelectedRows.length),
+                    )}
+                  </span>
+                  {selectedTotals.income > 0 && (
+                    <span className="font-semibold text-income">
+                      +{CURRENCY_SYMBOL}
+                      {formatCurrency(selectedTotals.income)}
+                    </span>
+                  )}
+                  {selectedTotals.expense > 0 && (
+                    <span className="font-semibold text-expense">
+                      -{CURRENCY_SYMBOL}
+                      {formatCurrency(selectedTotals.expense)}
+                    </span>
+                  )}
+                </div>
               </div>
               <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
                 <Button
@@ -1832,61 +2034,12 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
   );
 }
 
-function ImportSortableHeader({
-  label,
-  columnKey,
-  activeKey,
-  direction,
-  onSort,
-}: {
-  label: string;
-  columnKey: ImportPreviewSortKey;
-  activeKey: ImportPreviewSortKey;
-  direction: SortDirection;
-  onSort: (key: ImportPreviewSortKey) => void;
-}) {
-  const active = activeKey === columnKey;
-  const ariaSort = active ? (direction === SORT_DIRECTIONS.ASC ? "ascending" : "descending") : "none";
-
-  return (
-    <th className="px-4 py-3 sm:px-6" aria-sort={ariaSort} scope="col">
-      <button
-        type="button"
-        onClick={() => onSort(columnKey)}
-        className={cn(
-          "inline-flex items-center gap-1 rounded-md px-1 py-0.5 transition-colors",
-          "text-on-surface-variant hover:bg-primary-main/10 hover:text-brand-deep",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-main/40",
-          active && "text-primary-main",
-        )}
-        aria-label={UI_TEXT.SORT_BY_COLUMN.replace("{column}", label)}
-      >
-        <span>{label}</span>
-        <span className="inline-flex h-3.5 w-3.5 items-center justify-center" aria-hidden>
-          {active ? (
-            direction === SORT_DIRECTIONS.ASC ? (
-              <ArrowUpwardIcon className="h-3.5 w-3.5" />
-            ) : (
-              <ArrowDownwardIcon className="h-3.5 w-3.5" />
-            )
-          ) : (
-            <span className="flex flex-col leading-none opacity-40">
-              <ArrowUpwardIcon className="h-2.5 w-2.5 -mb-0.5" />
-              <ArrowDownwardIcon className="h-2.5 w-2.5 -mt-0.5" />
-            </span>
-          )}
-        </span>
-      </button>
-    </th>
-  );
-}
-
 function InfoCard({ icon, title, body }: { icon: ReactNode; title: string; body: string }) {
   return (
-    <div className="space-y-2 rounded-2xl border border-gray-100 bg-white/70 p-5 shadow-card">
+    <div className="space-y-2 rounded-lg border border-outline-variant/60 bg-card p-card-pad shadow-card">
       <div className="text-primary-main">{icon}</div>
       <h4 className="text-sm font-bold text-brand-deep">{title}</h4>
-      <p className="text-xs leading-relaxed text-gray-500 sm:text-sm">{body}</p>
+      <p className="text-xs leading-relaxed text-on-surface-variant sm:text-sm">{body}</p>
     </div>
   );
 }

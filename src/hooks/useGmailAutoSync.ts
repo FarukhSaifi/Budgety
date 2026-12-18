@@ -59,10 +59,13 @@ export function useGmailAutoSync() {
 
     let cancelled = false;
     let retryTimeoutId: number | undefined;
+    const abortController = new AbortController();
 
     async function runAutoSync() {
       try {
-        const statusRes = await authedFetch(`/api/gmail/status?userId=${encodeURIComponent(userId!)}`);
+        const statusRes = await authedFetch(`/api/gmail/status?userId=${encodeURIComponent(userId!)}`, {
+          signal: abortController.signal,
+        });
         if (!statusRes.ok) {
           throw new Error(GMAIL_UI_TEXT.AUTO_SYNC_FAILED);
         }
@@ -94,6 +97,7 @@ export function useGmailAutoSync() {
 
         const syncRes = await authedFetch("/api/gmail/sync", {
           method: "POST",
+          signal: abortController.signal,
           body: JSON.stringify({
             userId,
             daysBack: GMAIL_DEFAULTS.AUTO_SYNC_DAYS_BACK,
@@ -148,8 +152,8 @@ export function useGmailAutoSync() {
         } else if (credUpserted > 0) {
           showSuccess(credBillsToastMessage(credUpserted));
         }
-      } catch {
-        if (cancelled) return;
+      } catch (err) {
+        if (cancelled || (err instanceof DOMException && err.name === "AbortError")) return;
 
         if (retryCountRef.current < GMAIL_DEFAULTS.AUTO_SYNC_MAX_RETRIES) {
           retryCountRef.current += 1;
@@ -172,6 +176,7 @@ export function useGmailAutoSync() {
 
     return () => {
       cancelled = true;
+      abortController.abort();
       if (retryTimeoutId !== undefined) {
         window.clearTimeout(retryTimeoutId);
       }

@@ -99,12 +99,17 @@ export async function POST(request: Request) {
       return jsonError(ERROR_MESSAGES.STATEMENT_NO_TRANSACTIONS, 422);
     }
 
-    const discoveredCategories = collectNovelCategories(chunked.transactions);
+    const transactions = chunked.transactions.map((row) => ({
+      ...row,
+      sourceMessageId: messageId,
+      sourceAttachmentId: attachmentId,
+    }));
+    const discoveredCategories = collectNovelCategories(transactions);
     const success: ParseStatementSuccess = {
-      transactions: chunked.transactions,
+      transactions,
       meta: {
         source: "pdf",
-        count: chunked.transactions.length,
+        count: transactions.length,
         discoveredCategories,
         ...chunked.meta,
       },
