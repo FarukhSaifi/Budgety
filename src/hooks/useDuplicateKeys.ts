@@ -8,8 +8,8 @@ import type { Transaction } from "@/types";
 export type DuplicateKeyMap = Map<string, DuplicateReason>;
 
 /**
- * Staging row keys that duplicate existing Redux transactions
- * (or earlier rows in the same batch) by date + type + amount + description.
+ * Staging row keys that duplicate existing ledger rows
+ * (or earlier rows in the same batch), including drifted merchant titles.
  */
 export function useDuplicateKeys(rows: StagingRow[], transactions: Transaction[]): DuplicateKeyMap {
   return useMemo(() => {

@@ -8,7 +8,7 @@ import {
 
 import { PAYMENT_MODES_LIST } from "@constants/firestore";
 
-import { builtInCategoriesForType, resolveCategoryName } from "@utils/categoryNormalize";
+import { builtInCategoriesForType, canonicalCategoryName, resolveCategoryName } from "@utils/categoryNormalize";
 import {
   applyKnownUpiPayeeCategory,
   categorizeTransaction,
@@ -112,7 +112,7 @@ function coerceTransactions(raw: unknown): ParsedStatementTransaction[] {
     if (!category || category.toLowerCase() === other.toLowerCase()) {
       category = categorizeTransaction(title, type);
     }
-    category = applyKnownUpiPayeeCategory(title, type, category);
+    category = canonicalCategoryName(type, applyKnownUpiPayeeCategory(title, type, category));
 
     out.push({
       title,

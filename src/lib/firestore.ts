@@ -19,10 +19,11 @@ import {
   type QuerySnapshot,
 } from "firebase/firestore";
 
-import { ERROR_MESSAGES } from "@constants";
+import { ERROR_MESSAGES, EXPENSE_CATEGORIES } from "@constants";
 
 import { FIRESTORE_COLLECTIONS, FIRESTORE_QUERY, PAYMENT_MODES_LIST } from "@constants/firestore";
 
+import { canonicalCategoryName } from "@utils/categoryNormalize";
 import { toStorageDate, todayStorage } from "@utils/dateUtils";
 
 import { buildCategorySeedDocs, resolveCategoryColor } from "@/lib/categoryDefaults";
@@ -85,13 +86,14 @@ function deriveBillStatus(data: DocumentData): BillStatus {
 export function mapTransactionDoc(id: string, data: DocumentData): Transaction {
   const title = String(data.title ?? data.description ?? "");
   const paymentMode = normalizePaymentMode(data.paymentMode ?? data.mode);
+  const type = data.type === "income" ? "income" : "expense";
   return {
     id,
     userId: String(data.userId ?? ""),
     title,
     amount: Number(data.amount) || 0,
-    type: data.type === "income" ? "income" : "expense",
-    category: String(data.category ?? "Other"),
+    type,
+    category: canonicalCategoryName(type, data.category ?? EXPENSE_CATEGORIES.OTHER),
     paymentMode,
     date: normalizeTxDate(data.date),
     isRecurring: Boolean(data.isRecurring),
@@ -110,6 +112,8 @@ export function mapTransactionDoc(id: string, data: DocumentData): Transaction {
     statementPdfPassword: data.statementPdfPassword != null ? String(data.statementPdfPassword) : null,
     statementPdfPasswordRule:
       data.statementPdfPasswordRule != null ? String(data.statementPdfPasswordRule) : null,
+    sourceMessageId: data.sourceMessageId != null ? String(data.sourceMessageId) : null,
+    sourceAttachmentId: data.sourceAttachmentId != null ? String(data.sourceAttachmentId) : null,
   };
 }
 
@@ -121,7 +125,10 @@ export function toTransactionWrite(tx: Partial<Transaction> & { userId: string }
     title,
     amount: Number(tx.amount) || 0,
     type: tx.type === "income" ? "income" : "expense",
-    category: tx.category ?? "Other",
+    category: canonicalCategoryName(
+      tx.type === "income" ? "income" : "expense",
+      tx.category ?? EXPENSE_CATEGORIES.OTHER,
+    ),
     paymentMode,
     date: normalizeTxDate(tx.date),
     isRecurring: Boolean(tx.isRecurring),
@@ -140,6 +147,12 @@ export function toTransactionWrite(tx: Partial<Transaction> & { userId: string }
     statementPdfPasswordRule:
       tx.statementPdfPasswordRule != null && String(tx.statementPdfPasswordRule).trim()
         ? String(tx.statementPdfPasswordRule).trim()
+        : null,
+    sourceMessageId:
+      tx.sourceMessageId != null && String(tx.sourceMessageId).trim() ? String(tx.sourceMessageId).trim() : null,
+    sourceAttachmentId:
+      tx.sourceAttachmentId != null && String(tx.sourceAttachmentId).trim()
+        ? String(tx.sourceAttachmentId).trim()
         : null,
   };
 }
@@ -616,7 +629,9 @@ export const firestoreApi = {
     if (title != null) payload.title = title;
     if (patch.amount != null) payload.amount = Number(patch.amount) || 0;
     if (patch.type != null) payload.type = patch.type === "income" ? "income" : "expense";
-    if (patch.category != null) payload.category = patch.category;
+    if (patch.category != null) {
+      payload.category = canonicalCategoryName(patch.type, patch.category);
+    }
     if (paymentMode != null) payload.paymentMode = paymentMode;
     if (patch.date != null) payload.date = normalizeTxDate(patch.date);
     if (patch.isRecurring != null) payload.isRecurring = Boolean(patch.isRecurring);
@@ -657,7 +672,9 @@ export const firestoreApi = {
             ? normalizePaymentMode(item.patch.paymentMode ?? item.patch.mode)
             : undefined;
         const payload: DocumentData = { userId: item.userId };
-        if (item.patch.category != null) payload.category = item.patch.category;
+        if (item.patch.category != null) {
+          payload.category = canonicalCategoryName(item.patch.type, item.patch.category);
+        }
         if (paymentMode != null) payload.paymentMode = paymentMode;
         batch.update(doc(firestore, FIRESTORE_COLLECTIONS.TRANSACTIONS, item.id), payload);
       }

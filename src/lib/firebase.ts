@@ -7,7 +7,13 @@ import {
   GoogleAuthProvider,
   type Auth,
 } from "firebase/auth";
-import { getFirestore, type Firestore } from "firebase/firestore";
+import {
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  type Firestore,
+} from "firebase/firestore";
 
 /**
  * Required env vars (NEXT_PUBLIC_* — safe for the browser):
@@ -50,6 +56,25 @@ let app: FirebaseApp;
 let auth: Auth;
 let db: Firestore;
 
+/**
+ * Browser reads reuse IndexedDB so the recent transactions window can paint
+ * from cache. Persistence is unavailable during SSR and some private modes.
+ */
+function createFirestoreDb(firebaseApp: FirebaseApp): Firestore {
+  if (typeof window === "undefined") {
+    return getFirestore(firebaseApp);
+  }
+  try {
+    return initializeFirestore(firebaseApp, {
+      localCache: persistentLocalCache({
+        tabManager: persistentMultipleTabManager(),
+      }),
+    });
+  } catch {
+    return getFirestore(firebaseApp);
+  }
+}
+
 if (isFirebaseConfigured) {
   const clientConfig = {
     ...firebaseConfig,
@@ -57,7 +82,7 @@ if (isFirebaseConfigured) {
   };
   app = getApps().length ? getApp() : initializeApp(clientConfig);
   auth = getAuth(app);
-  db = getFirestore(app);
+  db = createFirestoreDb(app);
 
   const emulatorHost = process.env.NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST;
   if (typeof window !== "undefined" && emulatorHost && !auth.emulatorConfig) {

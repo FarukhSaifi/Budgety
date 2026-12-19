@@ -20,16 +20,21 @@ import type { ResolvedTheme } from "@/lib/theme";
 export function MuiDatePickerProvider({ children }: { children: ReactNode }) {
   const { resolved } = useTheme();
   /**
-   * SSR + first paint use a stable theme so Emotion class names match hydration.
-   * OS / stored preference applies on the next layout frame (Tailwind tokens already FOUC-synced).
+   * SSR + first paint use light fallbacks so Emotion class names match hydration.
+   * Live CSS variables and the stored theme apply after that frame.
    */
   const [muiMode, setMuiMode] = useState<ResolvedTheme>("light");
+  const [readLiveCssVars, setReadLiveCssVars] = useState(false);
 
   useLayoutEffect(() => {
     setMuiMode(resolved);
+    setReadLiveCssVars(true);
   }, [resolved]);
 
-  const theme = useMemo(() => createBudgetyMuiTheme(muiMode), [muiMode]);
+  const theme = useMemo(
+    () => createBudgetyMuiTheme(muiMode, { readLiveCssVars }),
+    [muiMode, readLiveCssVars],
+  );
 
   return (
     <MuiThemeProvider theme={theme}>

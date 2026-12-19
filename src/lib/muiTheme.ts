@@ -41,23 +41,38 @@ const DARK_FALLBACKS = {
   error: "#ffb4ab",
 } as const;
 
+export interface CreateBudgetyMuiThemeOptions {
+  /**
+   * Read computed CSS variables. Keep false for SSR and the hydration render:
+   * the server has no document, and the browser may serialize `#ffffff` as `#fff`,
+   * which changes Emotion class names and breaks hydration.
+   */
+  readLiveCssVars?: boolean;
+}
+
 /**
  * Budgety MUI theme mapped from CSS tokens (globals.css → designTokens).
  * App-wide for interactive MUI widgets; Tailwind owns layout + best-to-best paint.
  */
-export function createBudgetyMuiTheme(mode: ResolvedTheme): Theme {
+export function createBudgetyMuiTheme(
+  mode: ResolvedTheme,
+  options: CreateBudgetyMuiThemeOptions = {},
+): Theme {
   const fb = mode === "dark" ? DARK_FALLBACKS : LIGHT_FALLBACKS;
+  const readLiveCssVars = options.readLiveCssVars === true;
+  const token = (name: string, fallback: string) =>
+    readLiveCssVars ? readCssVar(name, fallback) : fallback;
 
-  const primary = readCssVar("--color-primary", fb.primary);
-  const primaryContainer = readCssVar("--color-primary-container", fb.primaryContainer);
-  const onPrimary = readCssVar("--color-on-primary", fb.onPrimary);
-  const surface = readCssVar("--color-surface", fb.surface);
-  const card = readCssVar("--color-card", fb.card);
-  const onSurface = readCssVar("--color-on-surface", fb.onSurface);
-  const onSurfaceVariant = readCssVar("--color-on-surface-variant", fb.onSurfaceVariant);
-  const outline = readCssVar("--color-outline", fb.outline);
-  const outlineVariant = readCssVar("--color-outline-variant", fb.outlineVariant);
-  const error = readCssVar("--color-error", fb.error);
+  const primary = token("--color-primary", fb.primary);
+  const primaryContainer = token("--color-primary-container", fb.primaryContainer);
+  const onPrimary = token("--color-on-primary", fb.onPrimary);
+  const surface = token("--color-surface", fb.surface);
+  const card = token("--color-card", fb.card);
+  const onSurface = token("--color-on-surface", fb.onSurface);
+  const onSurfaceVariant = token("--color-on-surface-variant", fb.onSurfaceVariant);
+  const outline = token("--color-outline", fb.outline);
+  const outlineVariant = token("--color-outline-variant", fb.outlineVariant);
+  const error = token("--color-error", fb.error);
 
   const elevatedPaper = {
     borderRadius: CSS_RADIUS_TOKENS.MD,

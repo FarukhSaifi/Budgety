@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ASSISTANT_CONSENT_STORAGE_KEY, RESPONSIVE, UI_TEXT } from "@constants";
 
@@ -45,8 +45,13 @@ export function AskBudgetyWidget() {
   const bills = useAppSelector((s) => s.bills.items);
   const period = useAppSelector(selectPeriodAggregates);
   const [draft, setDraft] = useState("");
-  const [consent, setConsent] = useState(readConsent);
+  // Start false on the server and the hydration render; read storage after mount.
+  const [consent, setConsent] = useState(false);
   const messageSeqRef = useRef(0);
+
+  useEffect(() => {
+    setConsent(readConsent());
+  }, []);
 
   const nextMessageId = (prefix: string) => {
     messageSeqRef.current += 1;

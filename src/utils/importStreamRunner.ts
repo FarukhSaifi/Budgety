@@ -2,6 +2,7 @@ import { NUMBER_FORMAT } from "@constants";
 
 import { IMPORT_FILE_STATUS, IMPORT_JOB_STATUS, IMPORT_RECORD_STATUS, IMPORT_STREAM } from "@constants/importStream";
 
+import { canonicalCategoryName } from "@utils/categoryNormalize";
 import { chunkArray } from "@utils/chunkArray";
 import { nowISO } from "@utils/dateUtils";
 import {
@@ -40,7 +41,7 @@ function payloadToTransaction(row: ImportStreamRowPayload, userId: string, creat
     description: row.title,
     amount: Number(Number(row.amount).toFixed(NUMBER_FORMAT.DECIMAL_PLACES)),
     type: row.type,
-    category: row.category,
+    category: canonicalCategoryName(row.type, row.category),
     paymentMode: row.paymentMode,
     mode: row.paymentMode,
     date: row.date,

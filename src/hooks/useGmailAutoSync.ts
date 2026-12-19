@@ -38,6 +38,7 @@ export function useGmailAutoSync() {
   const existingTransactions = useAppSelector((s) => s.transactions.items);
   const existingBills = useAppSelector((s) => s.bills.items);
   const txStatus = useAppSelector((s) => s.transactions.status);
+  const listenerReady = useAppSelector((s) => s.transactions.listenerReady);
   const hasTriggeredRef = useRef(false);
   const retryCountRef = useRef(0);
   const transactionsRef = useRef(existingTransactions);
@@ -54,7 +55,7 @@ export function useGmailAutoSync() {
 
   useEffect(() => {
     if (!userId || hasTriggeredRef.current) return;
-    if (txStatus !== "succeeded") return;
+    if (txStatus !== "succeeded" || !listenerReady) return;
 
     const sessionKey = `${GMAIL_DEFAULTS.SESSION_SYNC_KEY_PREFIX}${userId}`;
     hasTriggeredRef.current = true;
@@ -188,7 +189,7 @@ export function useGmailAutoSync() {
         hasTriggeredRef.current = false;
       }
     };
-  }, [router, txStatus, userId]);
+  }, [listenerReady, router, txStatus, userId]);
 
   return { autoSyncing };
 }

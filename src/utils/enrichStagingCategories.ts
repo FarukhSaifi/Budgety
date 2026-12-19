@@ -1,7 +1,7 @@
 import { CATEGORY_AI, EXPENSE_CATEGORIES, INCOME_CATEGORIES } from "@constants";
 
 import { applyCategorizationRules } from "@utils/applyCategorizationRules";
-import { collectNovelCategories, type CategoryBuckets } from "@utils/categoryNormalize";
+import { canonicalCategoryName, collectNovelCategories, type CategoryBuckets } from "@utils/categoryNormalize";
 import type { StagingRow } from "@utils/importHelpers";
 import { requestCategorySuggestions } from "@utils/suggestCategoryClient";
 import { applyKnownUpiPayeeCategory, categorizeTransaction } from "@utils/transactionCategorization";
@@ -40,7 +40,7 @@ export function applySmartRulesToStaging(rows: StagingRow[], rules: Categorizati
     if (!hit) return row;
     return {
       ...row,
-      category: hit.category || row.category,
+      category: canonicalCategoryName(row.type, hit.category || row.category),
       paymentMode: hit.paymentMode || row.paymentMode,
     };
   });
@@ -56,7 +56,10 @@ export async function enrichStagingCategoriesWithAi(
   existing: CategoryBuckets = { income: [], expense: [] },
   rules: CategorizationRule[] = [],
 ): Promise<{ rows: StagingRow[]; discovered: CategoryBuckets }> {
-  const withPayees = applySmartRulesToStaging(applyPayeeOverrides(rows), rules);
+  const withPayees = applySmartRulesToStaging(applyPayeeOverrides(rows), rules).map((row) => ({
+    ...row,
+    category: canonicalCategoryName(row.type, row.category),
+  }));
   const needsWork = withPayees.filter((r) => !r.userOverridden && isOtherCategory(r.category, r.type));
   if (needsWork.length === 0) {
     return {
@@ -105,7 +108,10 @@ export async function enrichStagingCategoriesWithAi(
     return { ...row, category: suggested };
   });
 
-  const withRulesAgain = applySmartRulesToStaging(applyPayeeOverrides(enriched), rules);
+  const withRulesAgain = applySmartRulesToStaging(applyPayeeOverrides(enriched), rules).map((row) => ({
+    ...row,
+    category: canonicalCategoryName(row.type, row.category),
+  }));
 
   return {
     rows: withRulesAgain,

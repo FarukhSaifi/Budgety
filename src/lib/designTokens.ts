@@ -50,7 +50,11 @@ export const CSS_FONT_TOKENS = {
   NUMERIC: "var(--font-numeric)",
 } as const;
 
-/** Resolved hex fallbacks for MUI (reads live CSS when available). */
+/**
+ * Resolved hex for MUI after hydration.
+ * Do not call during SSR or the hydration render — computed colors can differ
+ * from the fallback strings (`#ffffff` vs `#fff`) and change Emotion classes.
+ */
 export function readCssVar(name: string, fallback: string): string {
   if (typeof window === "undefined" || typeof getComputedStyle === "undefined") {
     return fallback;

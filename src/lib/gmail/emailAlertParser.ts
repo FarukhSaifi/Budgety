@@ -20,7 +20,7 @@ import {
 } from "@constants";
 
 import { extractCardIdentity } from "@utils/cardIdentity";
-import { resolveCategoryName } from "@utils/categoryNormalize";
+import { canonicalCategoryName, resolveCategoryName } from "@utils/categoryNormalize";
 import { todayStorage, toStorageDate } from "@utils/dateUtils";
 import { inferPaymentModeFromText, resolvePaymentMode } from "@utils/paymentModeInference";
 import { applyKnownUpiPayeeCategory, categorizeTransaction } from "@utils/transactionCategorization";
@@ -114,7 +114,7 @@ function resolveAlertCategory(merchant: string, type: TransactionType): string {
   const other = type === "income" ? INCOME_CATEGORIES.OTHER : EXPENSE_CATEGORIES.OTHER;
   const base =
     keyword && keyword.toLowerCase() !== other.toLowerCase() ? keyword : resolveCategoryName(type, other).category;
-  return applyKnownUpiPayeeCategory(merchant, type, base);
+  return canonicalCategoryName(type, applyKnownUpiPayeeCategory(merchant, type, base));
 }
 
 function withResolvedMode(

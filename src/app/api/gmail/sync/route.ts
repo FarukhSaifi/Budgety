@@ -13,7 +13,7 @@ import type { GmailLockedAttachment, GmailSyncResponse } from "@/types/gmail";
 
 import { extractCardIdentity } from "@utils/cardIdentity";
 import { collectNovelCategories } from "@utils/categoryNormalize";
-import { hasDuplicate } from "@utils/duplicateDetection";
+import { hasDuplicate, type DuplicateCheckable } from "@utils/duplicateDetection";
 import { runWithConcurrency } from "@utils/runWithConcurrency";
 
 import { respondJsonOrSse } from "@/lib/api/sse";
@@ -28,6 +28,7 @@ import {
   type GmailAttachment,
   type GmailFetchedMessage,
 } from "@/lib/gmail/gmailClient";
+import { loadOwnedLedgerForDedupe } from "@/lib/gmail/ledgerForDedupe";
 import { buildLockedAttachmentMeta } from "@/lib/gmail/lockedAttachmentMeta";
 import {
   deriveStatementPdfPasswordCandidates,
@@ -326,7 +327,9 @@ async function handleGmailSync(request: Request): Promise<NextResponse> {
       typeof body.pdfPassword === "string" ? body.pdfPassword : undefined;
     // Keep a cheap configured check for status-style callers; per-message derivation happens in parseAttachment.
     void resolveStatementPdfPasswords(requestPdfPassword);
-    const existingTransactions = Array.isArray(body.existingTransactions) ? body.existingTransactions : [];
+    const clientLedger = Array.isArray(body.existingTransactions) ? body.existingTransactions : [];
+    const ownedLedger = await loadOwnedLedgerForDedupe(userId);
+    const existingTransactions: DuplicateCheckable[] = ownedLedger ?? clientLedger;
     const maxEmails = clampInt(
       body.maxEmails,
       GMAIL_DEFAULTS.MAX_SEARCH_RESULTS,
@@ -403,7 +406,7 @@ async function handleGmailSync(request: Request): Promise<NextResponse> {
     const uniqueBatch: ParsedStatementTransaction[] = [];
     let duplicatesCount = 0;
 
-    // First pass: exact hard dedupe (date + type + amount + description).
+    // First pass: hard dedupe, including the same payment with a drifted merchant title.
     for (const tx of allParsed) {
       const isDupInDb = hasDuplicate(tx, existingTransactions);
       const isDupInBatch = hasDuplicate(tx, uniqueBatch);

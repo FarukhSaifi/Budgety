@@ -108,8 +108,8 @@ function ImportPreviewRowInner({
     Boolean(titleHint) &&
     (needsFieldsReview ||
       !row.category ||
-      row.category === EXPENSE_CATEGORIES.OTHER ||
-      row.category === INCOME_CATEGORIES.OTHER);
+      row.category.toLowerCase() === EXPENSE_CATEGORIES.OTHER.toLowerCase() ||
+      row.category.toLowerCase() === INCOME_CATEGORIES.OTHER.toLowerCase());
 
   const amountLabel = `${isIncome ? UI_TEXT.INCOME_SYMBOL : UI_TEXT.EXPENSE_SYMBOL}${CURRENCY_SYMBOL}${formatCurrency(
     Math.abs(row.amount),

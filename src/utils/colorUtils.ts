@@ -73,16 +73,41 @@ export interface CategoryChartSlice {
   color: string;
 }
 
+function categoryKey(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+function isOtherCategory(name: string): boolean {
+  return categoryKey(name) === categoryKey(EXPENSE_CATEGORIES.OTHER);
+}
+
+/** Merge spend rows that share a category name, ignoring case and surrounding space. */
+function mergeCategorySpend(byCategory: Record<string, number>): Array<{ name: string; value: number }> {
+  const merged = new Map<string, { name: string; value: number }>();
+
+  for (const [rawName, rawValue] of Object.entries(byCategory)) {
+    const value = Number(rawValue) || 0;
+    if (value <= 0) continue;
+    const trimmed = rawName.trim();
+    const name = !trimmed || isOtherCategory(trimmed) ? EXPENSE_CATEGORIES.OTHER : trimmed;
+    const key = categoryKey(name);
+    const existing = merged.get(key);
+    if (existing) {
+      existing.value += value;
+    } else {
+      merged.set(key, { name, value });
+    }
+  }
+
+  return [...merged.values()].sort((a, b) => b.value - a.value);
+}
+
 /** Top-N category slices with remainder grouped as {@link EXPENSE_CATEGORIES.OTHER}. */
 export function buildGroupedCategoryChartSlices(
   byCategory: Record<string, number>,
   topCount: number = DISPLAY_LIMITS.CHART_TOP_CATEGORY_SLICES,
 ): { slices: CategoryChartSlice[]; total: number } {
-  const entries = Object.entries(byCategory)
-    .map(([name, value]) => ({ name, value }))
-    .filter((e) => e.value > 0)
-    .sort((a, b) => b.value - a.value);
-
+  const entries = mergeCategorySpend(byCategory);
   const total = entries.reduce((sum, e) => sum + e.value, 0);
 
   if (entries.length <= topCount) {
@@ -96,15 +121,34 @@ export function buildGroupedCategoryChartSlices(
   }
 
   const top = entries.slice(0, topCount);
-  const otherValue = entries.slice(topCount).reduce((sum, e) => sum + e.value, 0);
+  const remainder = entries.slice(topCount).reduce((sum, e) => sum + e.value, 0);
   const otherName = EXPENSE_CATEGORIES.OTHER;
+  const otherInTop = top.find((entry) => isOtherCategory(entry.name));
+
+  // "Other" is already a top slice — fold the tail into it so the chart never
+  // renders two slices with the same name (React key `Other`).
+  if (otherInTop) {
+    const folded = top
+      .map((entry) => ({
+        name: entry.name,
+        value: isOtherCategory(entry.name) ? entry.value + remainder : entry.value,
+      }))
+      .sort((a, b) => b.value - a.value);
+    return {
+      slices: folded.map((entry, i) => ({
+        ...entry,
+        color: getCategoryChartColor(entry.name, i),
+      })),
+      total,
+    };
+  }
 
   return {
     slices: [
       ...top.map((e, i) => ({ ...e, color: getCategoryChartColor(e.name, i) })),
       {
         name: otherName,
-        value: otherValue,
+        value: remainder,
         color: getCategoryChartColor(otherName, topCount),
       },
     ],

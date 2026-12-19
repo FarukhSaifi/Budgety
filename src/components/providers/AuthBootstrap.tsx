@@ -22,9 +22,20 @@ import { clearNetWorth, markNetWorthLoadFailed, setNetWorthItems } from "@store/
 import { clearRecurring, markRecurringLoadFailed, setRecurring } from "@store/slices/recurringSlice";
 import { clearRules, markRulesLoadFailed, setRules } from "@store/slices/rulesSlice";
 import { clearSplit, markSplitLoadFailed, setSplitExpenses, setSplitParticipants } from "@store/slices/splitSlice";
-import { clearTransactions, markTransactionsLoadFailed, setTransactions } from "@store/slices/transactionsSlice";
+import {
+  clearTransactions,
+  hydrateTransactionsFromCache,
+  markTransactionsLoadFailed,
+  setTransactions,
+} from "@store/slices/transactionsSlice";
 import { migrateLocalCategoriesToFirestore } from "@utils/categoryStorage";
 import { showError } from "@utils/toast";
+import {
+  clearTransactionCache,
+  readLastTransactionCacheUser,
+  readTransactionCache,
+  writeTransactionCache,
+} from "@utils/transactionCache";
 
 import { firestoreListeners } from "@/lib/firestore";
 
@@ -37,6 +48,7 @@ export default function AuthBootstrap({ children }: { children: React.ReactNode 
   const user = useAppSelector((s) => s.auth.user);
   const initialized = useAppSelector((s) => s.auth.initialized);
   const seededCategoriesForUidRef = useRef<string | null>(null);
+  const cachedUidRef = useRef<string | null>(null);
 
   useUiPeriodSync();
 
@@ -47,10 +59,23 @@ export default function AuthBootstrap({ children }: { children: React.ReactNode 
   }, [dispatch]);
 
   useEffect(() => {
+    const restoreUid = user?.uid || (!initialized ? readLastTransactionCacheUser() : "");
+    if (restoreUid) {
+      const cachedTransactions = readTransactionCache(restoreUid);
+      if (cachedTransactions.length > 0) {
+        dispatch(hydrateTransactionsFromCache(cachedTransactions));
+      }
+    }
+
     if (!initialized) return undefined;
 
     if (!user?.uid) {
       seededCategoriesForUidRef.current = null;
+      const signedOutUid = cachedUidRef.current || readLastTransactionCacheUser();
+      if (signedOutUid) {
+        clearTransactionCache(signedOutUid);
+        cachedUidRef.current = null;
+      }
       dispatch(clearTransactions());
       dispatch(clearBudgets());
       dispatch(clearBills());
@@ -66,6 +91,7 @@ export default function AuthBootstrap({ children }: { children: React.ReactNode 
     }
 
     const uid = user.uid;
+    cachedUidRef.current = uid;
     let didToast = false;
 
     const makeOnError = (markFailed: (message: string) => void) => (error: Error) => {
@@ -86,7 +112,10 @@ export default function AuthBootstrap({ children }: { children: React.ReactNode 
     const unsubs = [
       firestoreListeners.transactions(
         uid,
-        (items) => dispatch(setTransactions(items)),
+        (items) => {
+          dispatch(setTransactions(items));
+          writeTransactionCache(uid, items);
+        },
         makeOnError((message) => dispatch(markTransactionsLoadFailed(message))),
       ),
       firestoreListeners.budgets(

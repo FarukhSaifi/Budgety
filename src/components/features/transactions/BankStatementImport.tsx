@@ -23,9 +23,6 @@ import {
   IMPORT_FILE_STATUS,
   IMPORT_JOB_STATUS,
   IMPORT_CHIP_WRAP_CLASS,
-  IMPORT_FILE_CHIP_ACTIVE_CLASS,
-  IMPORT_FILE_CHIP_CLASS,
-  IMPORT_FILE_CHIP_SEPARATOR,
   IMPORT_MOBILE_SOURCE,
   IMPORT_PREVIEW_SORT,
   IMPORT_PROGRESS_STAGES,
@@ -65,7 +62,6 @@ import { DialogPrimaryButton } from "@components/common/DialogActions";
 import { ProgressPercent } from "@components/common/ProgressPercent";
 import { Spinner } from "@components/common/Spinner";
 import { GmailIntegrationCard } from "@components/features/settings/GmailIntegrationCard";
-import { ImportFileName } from "@components/features/transactions/ImportFileName";
 import {
   ImportFileNameChip,
   ImportLockedWaitingCount,
@@ -111,7 +107,6 @@ import { enrichStagingCategoriesWithAi } from "@utils/enrichStagingCategories";
 import { focusUiOnImported } from "@utils/focusUiOnImported";
 import { clearLockedQueue, mergeLockedQueue, readLockedQueue, removeLockedItem } from "@utils/gmailLockedQueue";
 import { clearReviewStaging, readReviewStaging, takeReviewStaging } from "@utils/gmailReviewQueue";
-import { importCardIdentityBankChipClass } from "@utils/importBankChip";
 import {
   parsedToStaging,
   prepareRowForDuplicateCheck,
@@ -146,6 +141,7 @@ import { importFirestoreBlockedUserMessage } from "@utils/userFacingMessage";
 
 import { streamApiHeaders } from "@/lib/api/sse";
 import { authedFetch } from "@/lib/authedApiClient";
+import { firestoreApi } from "@/lib/firestore";
 import { mapStatementApiError } from "@/lib/statement/pdfPasswordError";
 import type { DiscoveredCategories, ParsedStatementTransaction } from "@/lib/statement/types";
 import type { Transaction } from "@/types";
@@ -213,6 +209,7 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
   const transactions = useAppSelector((s) => s.transactions.items);
   const catalog = useAppSelector((s) => s.categories.items);
   const rules = useAppSelector((s) => s.rules.items);
+  const [dedupeLedger, setDedupeLedger] = useState(transactions);
 
   const [file, setFile] = useState<File | null>(null);
   const [staging, setStaging] = useState<StagingRow[]>([]);
@@ -307,7 +304,34 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
     previewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [staging.length]);
 
-  const duplicateKeys = useDuplicateKeys(staging, transactions);
+  useEffect(() => {
+    setDedupeLedger((prev) => {
+      if (!transactions.length) return prev;
+      const byId = new Map(prev.map((tx) => [tx.id, tx]));
+      for (const tx of transactions) byId.set(tx.id, tx);
+      return [...byId.values()];
+    });
+  }, [transactions]);
+
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    void firestoreApi
+      .fetchAllTransactions(userId)
+      .then((all) => {
+        if (!cancelled) setDedupeLedger(all);
+      })
+      .catch(() => {
+        if (!cancelled) setDedupeLedger((prev) => (prev.length ? prev : transactions));
+      });
+    return () => {
+      cancelled = true;
+    };
+    // transactions is read only as a fallback snapshot; length changes trigger a rescan.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, transactions.length]);
+
+  const duplicateKeys = useDuplicateKeys(staging, dedupeLedger);
 
   /** Mobile card list — default date sort (desktop TanStack owns interactive sort). */
   const mobileStaging = useMemo(
@@ -523,9 +547,9 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
           statementPeriod: extractStatementPeriod(sourceName) ?? undefined,
         })
         : rows;
-      setStaging(withDuplicatesUnchecked(named, transactions));
+      setStaging(withDuplicatesUnchecked(named, dedupeLedger));
     },
-    [transactions],
+    [dedupeLedger],
   );
 
   const catalogLists = useMemo(
@@ -770,10 +794,10 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
           if (prep) existingPrep.push(prep);
         }
         if (novel.length === 0) return prev;
-        return withDuplicatesUnchecked([...prev, ...novel], transactions);
+        return withDuplicatesUnchecked([...prev, ...novel], dedupeLedger);
       });
     },
-    [transactions],
+    [dedupeLedger],
   );
 
   /** Hydrate session review queue (auto-sync / cross-route handoff) into the staging table. */

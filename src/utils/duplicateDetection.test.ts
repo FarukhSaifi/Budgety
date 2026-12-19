@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import {
   filterDuplicates,
+  findDuplicateExtras,
   hasDuplicate,
   isDuplicateTransaction,
+  isNearDuplicateTransaction,
   isSourceDuplicate,
   moneyIdentityKey,
   sourceIdentityKey,
+  titlesLikelySameMerchant,
 } from "./duplicateDetection";
 
 describe("hard duplicate detection", () => {
@@ -101,6 +104,113 @@ describe("filterDuplicates", () => {
       hasDuplicate(
         { date: "2026-12-18", type: "expense", amount: 10, title: "Coffee", sourceMessageId: "m1" },
         existing,
+      ),
+    ).toBe(true);
+  });
+
+  it("treats drifted merchant titles on the same day and amount as the same payment", () => {
+    const withdrawal = {
+      date: "2026-12-14",
+      type: "expense" as const,
+      amount: 10000,
+      title: "Cash Withdrawal",
+    };
+    expect(
+      isNearDuplicateTransaction(withdrawal, { ...withdrawal, title: "Cash Withdrawal - South ATM" }),
+    ).toBe(true);
+    expect(
+      titlesLikelySameMerchant(
+        { ...withdrawal, title: "Dreampurse Technologies" },
+        { ...withdrawal, title: "Dreampurse Technologies Private Limited" },
+      ),
+    ).toBe(true);
+    expect(
+      hasDuplicate(
+        { ...withdrawal, title: "PREM MOTORS PRIVATE LI NEW DELHI IN", amount: 7928, date: "2026-12-09" },
+        [{ date: "2026-12-09", type: "expense", amount: 7928, title: "Prem Motors Private Limited" }],
+      ),
+    ).toBe(true);
+  });
+
+  it.each([
+    ["Cash Withdrawal ATM", "Cash Withdrawal NFS ATM South"],
+    ["Xebia IT Architects India - Salary", "XEBIA IT ARCHITECTS I P L"],
+    ["Excitel Broadband", "EXCITEL BROADBAND PRIV NEW DELHI IN"],
+    ["Dreamplug Technologies Mumbai", "Rel*Dreamplug Paytech Cred.in"],
+    ["Roppen Transportation Services Private Limited", "Roppen Transportation Services (Rapido)"],
+    ["ICICI Bank Ltd Credit Card Withdrawal Refund", "ICICI Bank Credit Card Refund"],
+    ["Amazon Pay E-Commerce", "AMAZON PAY IN E COMMERC BANGALORE IN"],
+    ["Raz*Indus Appstore Privat Bengaluru", "RAZ*INDUS APPSTORE PRIVATBENGALURU KAIN"],
+    ["UPI - Manju Devi", "UPI-MANJU DEVI"],
+    ["Paid via CRED - FARUK H", "Paid via CRED"],
+    ["PAYMENT RECEIVED 000DP016311104858MSksa2", "Payment Received"],
+    ["Tata Capital Housing Finance - Home Loan", "Tata Capital Housing Finance"],
+  ])("matches re-imported title variants %s / %s", (left, right) => {
+    expect(
+      isNearDuplicateTransaction(
+        { date: "2026-11-30", type: "expense", amount: 100, title: left },
+        { date: "2026-11-30", type: "expense", amount: 100, title: right },
+      ),
+    ).toBe(true);
+  });
+
+  it("keeps distinct same-day payments when the UPI reference or merchant differs", () => {
+    expect(
+      isNearDuplicateTransaction(
+        { date: "2026-12-19", type: "expense", amount: 25, title: "UPI-671906404667-ANUPAM C" },
+        { date: "2026-12-19", type: "expense", amount: 25, title: "UPI-671925430171-CHANDNI" },
+      ),
+    ).toBe(false);
+    expect(
+      isNearDuplicateTransaction(
+        { date: "2026-11-10", type: "expense", amount: 350, title: "Gupta General Store" },
+        { date: "2026-11-10", type: "expense", amount: 350, title: "Mani Ram Bhaskar" },
+      ),
+    ).toBe(false);
+  });
+
+  it("does not near-match two different clock times on the same day", () => {
+    expect(
+      isNearDuplicateTransaction(
+        { date: "2026-12-18T09:15:00.000Z", type: "expense", amount: 100, title: "Cash Withdrawal" },
+        { date: "2026-12-18T21:40:00.000Z", type: "expense", amount: 100, title: "Cash Withdrawal - ATM" },
+      ),
+    ).toBe(false);
+  });
+
+  it("keeps the clearest title when collecting ledger extras", () => {
+    const extras = findDuplicateExtras([
+      {
+        id: "later",
+        date: "2026-12-14",
+        type: "expense",
+        amount: 10000,
+        title: "Cash Withdrawal - South ATM",
+        createdAt: "2026-12-19T16:15:00.000Z",
+      },
+      {
+        id: "first",
+        date: "2026-12-14",
+        type: "expense",
+        amount: 10000,
+        title: "Cash Withdrawal",
+        createdAt: "2026-12-19T07:05:00.000Z",
+      },
+    ]);
+    expect(extras.map((row) => row.id)).toEqual(["first"]);
+  });
+
+  it("matches glued and spaced payee names", () => {
+    expect(
+      isNearDuplicateTransaction(
+        { date: "2026-03-29", type: "income", amount: 400000, title: "Vinay Kumar" },
+        { date: "2026-03-29", type: "income", amount: 400000, title: "IMPS - VINAYKUMAR" },
+      ),
+    ).toBe(true);
+    expect(
+      isNearDuplicateTransaction(
+        { date: "2026-04-07", type: "expense", amount: 1000, title: "Tarana Saifi" },
+        { date: "2026-04-07", type: "expense", amount: 1000, title: "taranasaifi1 okicici" },
       ),
     ).toBe(true);
   });

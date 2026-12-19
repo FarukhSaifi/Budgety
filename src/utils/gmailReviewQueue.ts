@@ -1,6 +1,6 @@
 import { GMAIL_DEFAULTS } from "@constants";
 
-import { moneyIdentityKey, sourceIdentityKey } from "@utils/duplicateDetection";
+import { hasDuplicate, moneyIdentityKey, sourceIdentityKey } from "@utils/duplicateDetection";
 import { parsedToStaging, type StagingRow } from "@utils/importHelpers";
 
 import type { ParsedStatementTransaction } from "@/lib/statement/types";
@@ -126,6 +126,29 @@ export function mergeReviewStaging(userId: string, incoming: ReviewStagingIncomi
   for (const row of nextIncoming) {
     const id = reviewIdentity(row);
     if (byIdentity.has(id)) continue;
+    const alreadyQueued = hasDuplicate(
+      {
+        date: row.date,
+        type: row.type,
+        amount: row.amount,
+        title: row.title,
+        description: row.title,
+        sourceMessageId: row.sourceMessageId,
+        sourceAttachmentId: row.sourceAttachmentId,
+        cardLast4: row.cardLast4,
+      },
+      [...byIdentity.values()].map((existing) => ({
+        date: existing.date,
+        type: existing.type,
+        amount: existing.amount,
+        title: existing.title,
+        description: existing.title,
+        sourceMessageId: existing.sourceMessageId,
+        sourceAttachmentId: existing.sourceAttachmentId,
+        cardLast4: existing.cardLast4,
+      })),
+    );
+    if (alreadyQueued) continue;
     byIdentity.set(id, row);
   }
   const merged = [...byIdentity.values()];

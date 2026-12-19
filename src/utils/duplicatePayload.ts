@@ -10,6 +10,9 @@ export function toDuplicateCheckPayload(
     amount: number;
     title?: string;
     description?: string;
+    sourceMessageId?: string | null;
+    sourceAttachmentId?: string | null;
+    cardLast4?: string | null;
   }>,
 ): DuplicateCheckable[] {
   return transactions.map((tx) => ({
@@ -18,5 +21,8 @@ export function toDuplicateCheckPayload(
     amount: tx.amount,
     title: tx.title,
     description: tx.description,
+    sourceMessageId: tx.sourceMessageId ?? undefined,
+    sourceAttachmentId: tx.sourceAttachmentId ?? undefined,
+    cardLast4: tx.cardLast4 ?? undefined,
   }));
 }

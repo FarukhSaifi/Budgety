@@ -265,6 +265,11 @@ export const LAST_PAYMENT_MODE_STORAGE_KEY = "budgety.lastPaymentMode.v1";
 
 export const ONBOARDING_DISMISS_STORAGE_PREFIX = "budgety.onboarding.v1.";
 
+/** Per-user localStorage prefix for the recent transactions window. */
+export const TRANSACTIONS_CACHE_STORAGE_PREFIX = "budgety.transactions.cache.v1.";
+/** Last signed-in uid so a refresh can paint the cached ledger before auth restores. */
+export const TRANSACTIONS_CACHE_UID_KEY = "budgety.transactions.cache.uid";
+
 /** Sentinel value in category selects for opening the “add category” flow. */
 export const ADD_CATEGORY_OPTION_VALUE = "__ADD_NEW_CATEGORY__";
 
@@ -611,7 +616,7 @@ export const UI_TEXT = {
   IMPORT_PROGRESS_ARIA: "Import parse progress",
   IMPORT_PREVIEW_TITLE: "Import Preview",
   IMPORT_PREVIEW_SUBTITLE:
-    "Deselect any rows you want to skip. Exact duplicates are blocked from import. AI near-duplicates are flagged and unchecked — confirm them in Review before importing.",
+    "Deselect any rows you want to skip. Exact duplicates and the same payment saved under a different merchant title are blocked from import. AI near-duplicates are flagged and unchecked — confirm them in Review before importing.",
   IMPORT_APPROVE: "Import selected",
   IMPORT_ITEMS: "Import {count} Items",
   IMPORT_SELECT_ALL: "Select all",
@@ -621,9 +626,9 @@ export const UI_TEXT = {
   IMPORT_DUPLICATE_IN_ACCOUNT: "Already in account",
   IMPORT_DUPLICATE_IN_FILE: "Duplicate in this file",
   IMPORT_DUPLICATE_BANNER:
-    "{count} exact duplicate(s) blocked from import — already in your account or this batch ({selected} were re-selected and will be skipped).",
+    "{count} duplicate(s) blocked from import — already in your account or this batch ({selected} were re-selected and will be skipped).",
   IMPORT_DUPLICATE_BANNER_NONE_SELECTED:
-    "{count} exact duplicate(s) blocked from import — already in your account or this batch.",
+    "{count} duplicate(s) blocked from import — already in your account or this batch.",
   IMPORT_AI_DUPLICATE_BADGE: "Possible duplicate (AI)",
   IMPORT_AI_DUPLICATE_BANNER:
     "{count} AI-flagged near-duplicate(s) — unchecked for review. Confirm before importing ({selected} selected).",
@@ -1008,6 +1013,16 @@ export const UI_TEXT = {
   CASH_FLOW_PROJECTED_LEFT: "Projected left",
   LOAD_OLDER_TRANSACTIONS: "Load older transactions",
   LOADING_OLDER_TRANSACTIONS: "Loading older…",
+  DUPLICATE_COPIES_TITLE: "Duplicate transactions",
+  DUPLICATE_COPIES_BODY:
+    "{count} extra copies match an earlier payment with the same day, amount, and merchant. Removing them keeps the clearest saved row.",
+  DUPLICATE_COPIES_REMOVE: "Remove duplicate copies",
+  DUPLICATE_COPIES_CONFIRM_TITLE: "Remove duplicate copies?",
+  DUPLICATE_COPIES_CONFIRM:
+    "This deletes {count} extra transaction(s) and keeps one row for each payment. This cannot be undone.",
+  DUPLICATE_COPIES_REMOVED: "Removed {count} duplicate transaction(s).",
+  DUPLICATE_COPIES_FAILED: "Could not remove duplicate transactions. Try again.",
+  DUPLICATE_COPIES_SCAN_FAILED: "Could not check the full ledger for duplicate transactions.",
 
   // Assistant
   ASSISTANT_CONSENT_TITLE: "Ask Budgety with your numbers",
@@ -1327,6 +1342,55 @@ export const STATEMENT_IMPORT = {
   PDF_PASSWORD_INCORRECT_HTTP_STATUS: 422,
   /** AI temporarily unavailable / rate-limited after a successful PDF unlock. */
   AI_UNAVAILABLE_HTTP_STATUS: 503,
+} as const;
+
+/**
+ * Deterministic near-duplicate matching for re-imported bank rows.
+ * Same calendar day, type, and amount, with merchant wording that drifted
+ * across alert, statement, and AI parses.
+ */
+export const DUPLICATE_MATCH = {
+  AMOUNT_TOLERANCE: 0.01,
+  MIN_TOKEN_LENGTH: 4,
+  MIN_DISTINCTIVE_TOKEN_LENGTH: 6,
+  MIN_PREFIX_LENGTH: 10,
+  MIN_COMPACT_LENGTH: 8,
+  MIN_SHARED_TOKENS: 2,
+  SHARED_TOKEN_RATIO: 0.5,
+  DATE_ONLY_PATTERN: /^\d{4}-\d{2}-\d{2}$/,
+  DATE_PREFIX_PATTERN: /^(\d{4}-\d{2}-\d{2})/,
+  CLOCK_TIME_PATTERN: /T\d{2}:\d{2}/,
+  UPI_REF_PATTERN: /(?:^|[^a-z0-9])upi[\s:_-]*(\d{6,})/i,
+  CASH_WITHDRAWAL_PATTERN: /\bcash\b.*\bwithdrawal\b|\bwithdrawal\b.*\bcash\b|\batm\b.*\bwithdrawal\b|\bwithdrawal\b.*\batm\b/,
+  STOP_TOKENS: [
+    "private",
+    "limited",
+    "privat",
+    "pvt",
+    "ltd",
+    "india",
+    "delhi",
+    "mumbai",
+    "bangalore",
+    "bengaluru",
+    "lucknow",
+    "bank",
+    "card",
+    "credit",
+    "payment",
+    "from",
+    "with",
+    "services",
+    "technologies",
+    "technology",
+    "upi",
+    "neft",
+    "imps",
+  ],
+  TITLE_EXPANSIONS: {
+    trf: "transfer",
+    frm: "from",
+  },
 } as const;
 
 /**

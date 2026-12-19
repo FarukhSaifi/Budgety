@@ -63,6 +63,10 @@ vi.mock("@/lib/statement/aiNearDuplicate", () => ({
   flagNearDuplicatesWithAi: (...args: unknown[]) => syncMocks.flagNearDuplicatesWithAi(...args),
 }));
 
+vi.mock("@/lib/gmail/ledgerForDedupe", () => ({
+  loadOwnedLedgerForDedupe: vi.fn().mockResolvedValue(null),
+}));
+
 import { resolveGmailAccessToken } from "@/lib/gmail/accessToken";
 import { requireOwnedUserId, UserAuthError } from "@/lib/userAuth";
 

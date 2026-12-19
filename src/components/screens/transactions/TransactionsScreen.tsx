@@ -8,7 +8,6 @@ import { useRouter } from "next/navigation";
 import {
   CURRENCY_SYMBOL,
   DESIGN_SYSTEM_UI,
-  EXPENSE_CATEGORIES,
   RESPONSIVE,
   TRANSACTION_TYPES,
   UI_MOTION,
@@ -37,6 +36,7 @@ import {
 
 import { IconButton } from "@ui/icons";
 
+import { DuplicateCleanupBanner } from "@components/features/transactions/DuplicateCleanupBanner";
 import { TransactionsDataTable } from "@components/features/transactions/TransactionsDataTable";
 import {
   AddIcon,
@@ -59,6 +59,7 @@ import { useUiPeriod } from "@hooks/useUiPeriod";
 import { useAppDispatch, useAppSelector } from "@store/hooks";
 import { loadOlderTransactions } from "@store/slices/transactionsSlice";
 import { setSearchQuery, setSelectedCategory, setTypeFilter, setViewType } from "@store/slices/uiSlice";
+import { canonicalCategoryName } from "@utils/categoryNormalize";
 import { cn } from "@utils/cn";
 import { getCategoryChartColor } from "@utils/colorUtils";
 import { compareByDateThenCreatedAt } from "@utils/dateUtils";
@@ -215,7 +216,10 @@ export function TransactionsScreen() {
 
     const totals = new Map<string, number>();
     for (const t of pool) {
-      const name = String(t.category || "").trim() || EXPENSE_CATEGORIES.OTHER;
+      const name = canonicalCategoryName(
+        t.type === TRANSACTION_TYPES.INCOME ? "income" : "expense",
+        t.category,
+      );
       totals.set(name, (totals.get(name) || 0) + (Number(t.amount) || 0));
     }
 
@@ -285,7 +289,7 @@ export function TransactionsScreen() {
     setModalOpen(true);
   };
 
-  const loading = txStatus === "loading" && transactions.length === 0;
+  const loading = (txStatus === "idle" || txStatus === "loading") && transactions.length === 0;
   const calMonth = needsOwnCalendarNav ? calendarMonth : selectedMonth;
   const calYear = needsOwnCalendarNav ? calendarYear : selectedYear;
 
@@ -574,6 +578,8 @@ export function TransactionsScreen() {
           </DsGridItem>
         </DsGrid>
       </Section>
+
+      <DuplicateCleanupBanner userId={userId} ledgerSize={transactions.length} />
 
       {loading ? (
         <TransactionsLoadingSkeleton />

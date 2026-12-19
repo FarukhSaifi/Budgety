@@ -1,5 +1,6 @@
 import { DEFAULT_VALUES, MONTHS, TRANSACTION_TYPES, VIEW_PERIODS } from "@constants";
 
+import { canonicalCategoryName } from "@utils/categoryNormalize";
 import { getMonthYear, toStorageDate, type MonthYear } from "@utils/dateUtils";
 
 import type { Transaction, ViewPeriod } from "@/types";
@@ -155,7 +156,10 @@ export function aggregateTransactions(
 
   for (const t of transactions) {
     const amount = t.amount || DEFAULT_VALUES.AMOUNT;
-    const category = t.category || "Other";
+    const category = canonicalCategoryName(
+      t.type === TRANSACTION_TYPES.INCOME ? "income" : "expense",
+      t.category,
+    );
     const isIncome = t.type === TRANSACTION_TYPES.INCOME;
 
     if (isIncome) {

@@ -18,6 +18,8 @@ interface TransactionsState {
   /** Set after a loadOlder page returns fewer than PAGE_SIZE rows. */
   olderExhausted: boolean;
   applyingRules: boolean;
+  /** True after the first live Firestore snapshot for this session. */
+  listenerReady: boolean;
 }
 
 const initialState: TransactionsState = {
@@ -28,6 +30,7 @@ const initialState: TransactionsState = {
   loadingOlder: false,
   olderExhausted: false,
   applyingRules: false,
+  listenerReady: false,
 };
 
 export const fetchTransactions = createAsyncThunk("transactions/fetch", async (userId: string) =>
@@ -155,6 +158,15 @@ const transactionsSlice = createSlice({
       }
       state.status = "succeeded";
       state.error = null;
+      state.listenerReady = true;
+    },
+    /** Paint the last cached window before the live snapshot arrives. */
+    hydrateTransactionsFromCache(state, action: PayloadAction<Transaction[]>) {
+      if (state.listenerReady || state.items.length > 0 || action.payload.length === 0) return;
+      state.items = action.payload;
+      state.status = "succeeded";
+      state.error = null;
+      state.hasMore = action.payload.length >= FIRESTORE_QUERY.TRANSACTIONS_PAGE_SIZE;
     },
     clearTransactions(state) {
       state.items = [];
@@ -164,6 +176,7 @@ const transactionsSlice = createSlice({
       state.loadingOlder = false;
       state.olderExhausted = false;
       state.applyingRules = false;
+      state.listenerReady = false;
     },
     /** Listener failed — keep existing items so refresh does not wipe data. */
     markTransactionsLoadFailed(state, action: PayloadAction<string>) {
@@ -247,5 +260,10 @@ const transactionsSlice = createSlice({
   },
 });
 
-export const { setTransactions, clearTransactions, markTransactionsLoadFailed } = transactionsSlice.actions;
+export const {
+  setTransactions,
+  hydrateTransactionsFromCache,
+  clearTransactions,
+  markTransactionsLoadFailed,
+} = transactionsSlice.actions;
 export default transactionsSlice.reducer;

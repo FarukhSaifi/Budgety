@@ -7,6 +7,7 @@ import {
 } from "@constants/importStream";
 
 import { toStorageDate } from "@hooks/useDateFormatter";
+import { canonicalCategoryName } from "@utils/categoryNormalize";
 import { chunkArray } from "@utils/chunkArray";
 import type { StagingRow } from "@utils/importHelpers";
 
@@ -86,7 +87,7 @@ function toPayload(row: StagingRow, sourceFileId: string): ImportStreamRowPayloa
     title,
     amount: Number(row.amount) || 0,
     type: row.type,
-    category: row.category,
+    category: canonicalCategoryName(row.type, row.category),
     paymentMode: row.paymentMode,
     date,
     sourceFileId,

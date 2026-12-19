@@ -51,6 +51,10 @@ export interface Transaction {
   statementPdfPassword?: string | null;
   /** Rule id for statementPdfPassword (e.g. name4_dob_ddmm). */
   statementPdfPasswordRule?: string | null;
+  /** Gmail message id — used to skip the same mail on a later sync. */
+  sourceMessageId?: string | null;
+  /** Gmail attachment id when the row came from a statement PDF. */
+  sourceAttachmentId?: string | null;
 }
 
 export interface Budget {

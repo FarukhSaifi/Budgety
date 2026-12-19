@@ -47,6 +47,27 @@ export interface ResolveCategoryResult {
   isNew: boolean;
 }
 
+const OTHER_ALIASES = new Set(["other", "others"]);
+
+/**
+ * Canonical label for a stored or imported category.
+ * Blank values and Other/Others aliases collapse to the type's Other.
+ * Built-in names keep their catalog casing. Custom names stay as trimmed text.
+ */
+export function canonicalCategoryName(type: TransactionType | undefined, value: unknown): string {
+  const raw = String(value ?? "")
+    .trim()
+    .replace(/\s+/g, " ");
+  const other = type === "income" ? INCOME_CATEGORIES.OTHER : EXPENSE_CATEGORIES.OTHER;
+  if (!raw || OTHER_ALIASES.has(raw.toLowerCase())) return other;
+
+  const lists = type
+    ? builtInCategoriesForType(type)
+    : [...INCOME_LIST, ...EXPENSE_LIST];
+  const match = lists.find((name) => name.toLowerCase() === raw.toLowerCase());
+  return match ?? raw;
+}
+
 /**
  * Resolve a category label for a transaction type.
  * Prefers canonical casing from known lists; otherwise accepts a sanitized

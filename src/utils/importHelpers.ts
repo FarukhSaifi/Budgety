@@ -17,7 +17,7 @@ import {
   type ColumnMapping,
   type ParsedRawRow,
 } from "@utils/bankStatementParser";
-import { resolveCategoryName } from "@utils/categoryNormalize";
+import { canonicalCategoryName, resolveCategoryName } from "@utils/categoryNormalize";
 import { nowISO } from "@utils/dateUtils";
 import type { DuplicateCheckable } from "@utils/duplicateDetection";
 import { resolvePaymentMode } from "@utils/paymentModeInference";
@@ -174,6 +174,7 @@ export function prepareRowForDuplicateCheck(
       type: row.type as TransactionType,
       sourceMessageId: staging.sourceMessageId ?? (row as DuplicateCheckable).sourceMessageId,
       sourceAttachmentId: staging.sourceAttachmentId ?? (row as DuplicateCheckable).sourceAttachmentId,
+      cardLast4: staging.cardLast4 ?? (row as DuplicateCheckable).cardLast4,
     };
   }
 
@@ -216,6 +217,7 @@ export function parsedToStaging(rows: ParsedStatementTransaction[]): StagingRow[
       category = categorizeTransaction(title, type);
     }
     category = applyKnownUpiPayeeCategory(title, type, category);
+    category = canonicalCategoryName(type, category);
 
     const paymentMode = resolvePaymentMode(
       row.paymentMode ?? row.mode,
@@ -389,7 +391,7 @@ export function stagingToTransactions(rows: StagingRow[], userId: string): Trans
       description: title,
       amount: Number(Number(row.amount).toFixed(NUMBER_FORMAT.DECIMAL_PLACES)),
       type: row.type,
-      category: row.category,
+      category: canonicalCategoryName(row.type, row.category),
       paymentMode: row.paymentMode,
       mode: row.paymentMode,
       date,
@@ -401,6 +403,8 @@ export function stagingToTransactions(rows: StagingRow[], userId: string): Trans
       cardKind: row.cardKind ?? null,
       statementPdfPassword: row.statementPdfPassword ?? null,
       statementPdfPasswordRule: row.statementPdfPasswordRule ?? null,
+      sourceMessageId: row.sourceMessageId ?? null,
+      sourceAttachmentId: row.sourceAttachmentId ?? null,
     });
   }
 
