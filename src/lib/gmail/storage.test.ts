@@ -20,10 +20,17 @@ vi.mock("@/lib/firebaseAdmin", () => ({
   }),
 }));
 
-import { saveGmailTokens, updateAutoSyncSettings } from "./storage";
+import {
+  __resetGmailQuotaCooldownForTests,
+  getStoredGmailAccount,
+  GmailStorageError,
+  saveGmailTokens,
+  updateAutoSyncSettings,
+} from "./storage";
 
 describe("gmail storage Firestore persistence", () => {
   beforeEach(() => {
+    __resetGmailQuotaCooldownForTests();
     firestoreMocks.isConfigured.mockReturnValue(true);
     firestoreMocks.get.mockResolvedValue({ exists: false, data: () => undefined });
     firestoreMocks.set.mockResolvedValue(undefined);
@@ -78,5 +85,37 @@ describe("gmail storage Firestore persistence", () => {
     expect("accessToken" in payload).toBe(false);
     expect("expiresAt" in payload).toBe(false);
     expect("lastSyncAt" in payload).toBe(false);
+  });
+
+  it("falls back to shared in-memory store in non-production on Firestore RESOURCE_EXHAUSTED", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const quotaErr = Object.assign(new Error("8 RESOURCE_EXHAUSTED: Quota exceeded."), { code: 8 });
+    firestoreMocks.set.mockRejectedValueOnce(quotaErr);
+    firestoreMocks.get.mockRejectedValue(quotaErr);
+
+    await expect(saveGmailTokens("uid-quota-dev", { refreshToken: "rt-dev", email: "dev@example.com" })).resolves.toBeUndefined();
+    const stored = await getStoredGmailAccount("uid-quota-dev");
+    expect(stored?.refreshToken).toBe("rt-dev");
+    expect(stored?.email).toBe("dev@example.com");
+
+    // Subsequent reads during cooldown skip Firestore completely.
+    const callsAfterFirst = firestoreMocks.get.mock.calls.length;
+    await getStoredGmailAccount("uid-quota-dev");
+    expect(firestoreMocks.get.mock.calls.length).toBe(callsAfterFirst);
+
+    warnSpy.mockRestore();
+  });
+
+  it("throws GmailStorageError in production on Firestore RESOURCE_EXHAUSTED", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubEnv("NODE_ENV", "production");
+    const quotaErr = Object.assign(new Error("8 RESOURCE_EXHAUSTED: Quota exceeded."), { code: 8 });
+    firestoreMocks.set.mockRejectedValueOnce(quotaErr);
+
+    await expect(saveGmailTokens("uid-quota-prod", { refreshToken: "rt-prod" })).rejects.toBeInstanceOf(
+      GmailStorageError,
+    );
+    vi.unstubAllEnvs();
+    warnSpy.mockRestore();
   });
 });

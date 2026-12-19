@@ -15,6 +15,16 @@ async function destroyPdfResource(resource: { destroy?: () => Promise<void> | vo
 }
 
 /**
+ * pdf.js transfers `data.buffer` to its worker, which detaches the caller's ArrayBuffer.
+ * Sequential unlock retries the same PDF with the next password, so each open needs its own copy.
+ */
+function clonePdfBytes(buffer: ArrayBuffer): Uint8Array {
+  // `new Uint8Array(buffer)` is a view of the same ArrayBuffer. pdf.js detaches
+  // that buffer on open, so sequential password retries need an independent copy.
+  return new Uint8Array(buffer.slice(0));
+}
+
+/**
  * Extract per-page plain text from a PDF buffer using pdfjs-dist (Node runtime, no worker).
  * Supports optional password for protected bank/credit-card statements.
  */
@@ -35,9 +45,12 @@ export async function extractPdfPages(buffer: ArrayBuffer, password?: string): P
 
   try {
     loadingTask = pdfjs.getDocument({
-      data: new Uint8Array(buffer),
+      data: clonePdfBytes(buffer),
       useSystemFonts: true,
       disableFontFace: true,
+      // Password retries decrypt streams to empty/garbage bytes. pdf.js recovers
+      // those as NullStream and otherwise floods the server log with warnings.
+      verbosity: pdfjs.VerbosityLevel.ERRORS,
       ...(password ? { password } : {}),
     });
 

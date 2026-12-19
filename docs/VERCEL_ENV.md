@@ -17,6 +17,7 @@ Secrets live in the **Vercel project**, not in git. Use `.env.example` as the te
 | `NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID` | From Firebase console |
 | `NEXT_PUBLIC_FIREBASE_APP_ID` | From Firebase console |
 | `GOOGLE_GENERATIVE_AI_API_KEY` | Server-only — bank statement AI import (`/api/parse-statement`) |
+| `AI_GATEWAY_API_KEY` | Server-only — `/api/suggest-category` via Vercel AI Gateway free-tier model. Vercel deployments can use `VERCEL_OIDC_TOKEN` instead. |
 | `FIREBASE_ADMIN_PROJECT_ID` | Server-only — usually same as `NEXT_PUBLIC_FIREBASE_PROJECT_ID` |
 | `FIREBASE_ADMIN_CLIENT_EMAIL` | Server-only — service account email |
 | `FIREBASE_ADMIN_PRIVATE_KEY` | Server-only — service account private key (`\n` escaped newlines OK) |

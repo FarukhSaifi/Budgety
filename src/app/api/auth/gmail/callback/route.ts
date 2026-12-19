@@ -6,7 +6,7 @@ import { APP_ROUTES } from "@constants/routes";
 
 import { exchangeCodeForTokens, parseSafeOAuthRedirectUri, resolveRedirectUri } from "@/lib/gmail/googleAuth";
 import { verifyOAuthState } from "@/lib/gmail/oauthState";
-import { getStoredGmailAccount, saveGmailTokens } from "@/lib/gmail/storage";
+import { getStoredGmailAccount, GmailStorageError, saveGmailTokens } from "@/lib/gmail/storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -104,7 +104,12 @@ export async function GET(request: Request) {
       gmail: "connected",
       email: email || "",
     });
-  } catch {
+  } catch (err) {
+    if (err instanceof GmailStorageError) {
+      return importRedirect(request, {
+        gmail_error: err.message,
+      });
+    }
     return importRedirect(request, {
       gmail_error: GMAIL_ERROR_MESSAGES.OAUTH_CONNECT_FAILED,
     });

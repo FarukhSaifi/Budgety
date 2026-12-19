@@ -123,8 +123,10 @@ export async function PATCH(
     }
 
     const role = parseRole(body.role);
-    const disabled =
-      body.disabled === undefined ? undefined : Boolean(body.disabled);
+    if (body.disabled !== undefined && typeof body.disabled !== "boolean") {
+      throw new AdminAuthError("ADMIN_INVALID_BODY", 400);
+    }
+    const disabled = body.disabled;
 
     if (role === undefined && disabled === undefined) {
       throw new AdminAuthError("ADMIN_INVALID_BODY", 400);

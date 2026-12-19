@@ -197,7 +197,7 @@ export const GMAIL_UI_TEXT = {
   QUICK_SET_LAST_MONTH: "Last Month",
   QUICK_SETS_LABEL: "Quick sets:",
   IMPORT_GMAIL_LOCKED_BODY:
-    "This statement from Gmail is encrypted. Enter the bank password (often DOB or PAN) to unlock and add it to Review.",
+    "This statement from Gmail is encrypted. Leave the password blank to try known bank combinations, or enter the bank password to unlock and add it to Review.",
   IMPORT_GMAIL_LOCKED_WAITING: "{count} locked statement(s) waiting",
   /** Includes unlocks and skips — advances the Gmail locked queue. */
   IMPORT_GMAIL_LOCKED_PROGRESS: "{unlocked} of {total} completed",
@@ -223,6 +223,18 @@ export const BANK_PASSWORD_HINT_DEFAULTS: Record<string, { hint: string; example
     hint: "IndusInd CC PDFs often use the first 4 letters of your name + DOB as DDMM",
     example: "JOHN1508",
   },
+  Axis: {
+    hint: "Axis Bank CC PDFs use the first 4 letters of your name in UPPER CASE (no spaces/periods) + DOB as DDMM (or + last 4 digits of card)",
+    example: "CKAJ1102",
+  },
+  IDFC: {
+    hint: "IDFC First Bank PDFs use your date of birth as DDMM",
+    example: "1508",
+  },
+  SBI: {
+    hint: "SBI Card PDFs use your date of birth (DDMMYYYY) + last 4 digits of your card",
+    example: "150819901234",
+  },
 };
 
 /**
@@ -234,9 +246,9 @@ export const PDF_PASSWORD_HINT_PATTERNS = [
   {
     id: "name_plus_dob_ddmm",
     matchers: [
-      /(?:first\s*[45].{0,40}(?:letters?|characters?).{0,40}(?:name|cardholder)).{0,80}(?:date\s*of\s*birth|d\.?o\.?b\.?|dob|dd\s*mm)/i,
-      /(?:name|cardholder).{0,40}(?:first\s*[45]).{0,80}(?:date\s*of\s*birth|d\.?o\.?b\.?|dob|ddmm)/i,
-      /indusind.{0,200}(?:password|passcode).{0,120}(?:name|dob|date\s*of\s*birth)/i,
+      /(?:first\s*(?:4|5|four|five).{0,40}(?:letters?|characters?).{0,80}(?:name|cardholder)).{0,180}(?:date\s*of\s*birth|d\.?o\.?b\.?|dob|dd\s*mm)/i,
+      /(?:name|cardholder).{0,40}(?:first\s*(?:4|5|four|five)).{0,120}(?:date\s*of\s*birth|d\.?o\.?b\.?|dob|ddmm)/i,
+      /indus(?:ind)?.{0,200}(?:password|passcode).{0,120}(?:name|dob|date\s*of\s*birth)/i,
     ],
     hint: "Password often combines the first 4 letters of your name with DOB as DDMM",
     example: "JOHN1508",
@@ -249,6 +261,15 @@ export const PDF_PASSWORD_HINT_PATTERNS = [
     ],
     hint: "Password often combines the first characters of your PAN with your date of birth",
     example: "ABCD1508",
+  },
+  {
+    id: "dob_ddmmyyyy_card_last4",
+    matchers: [
+      /(?:date\s*of\s*birth|d\.?o\.?b\.?|dob|dd\s*mm\s*yyyy).{0,100}(?:last\s*(?:4|four)\s*(?:digits?|numbers?)).{0,50}(?:card|credit\s*card)/i,
+      /(?:last\s*(?:4|four)\s*(?:digits?|numbers?)).{0,50}(?:card|credit\s*card).{0,100}(?:date\s*of\s*birth|d\.?o\.?b\.?|dob|dd\s*mm\s*yyyy)/i,
+    ],
+    hint: "Password often combines your date of birth (DDMMYYYY) with the last 4 digits of your card",
+    example: "150819901234",
   },
   {
     id: "dob_ddmmyyyy",
@@ -268,6 +289,17 @@ export const PDF_PASSWORD_HINT_PATTERNS = [
     ],
     hint: "Password is often your date of birth in DDMMYY format",
     example: "150890",
+  },
+  {
+    id: "dob_ddmm",
+    matchers: [
+      /(?:date\s*of\s*birth|d\.?o\.?b\.?|dob).{0,80}(?:dd\s*[/-]?\s*mm\b|ddmm\b)/i,
+      /(?:dd\s*[/-]?\s*mm\b|ddmm\b).{0,80}(?:date\s*of\s*birth|d\.?o\.?b\.?|dob)/i,
+      /(?:date|day)\s*(?:and|&)\s*month\s*of\s*(?:your\s*)?birth/i,
+      /password.{0,100}(?:dd\s*[/-]?\s*mm\b|ddmm\b)/i,
+    ],
+    hint: "Password is often your date of birth in DDMM format",
+    example: "1508",
   },
   {
     id: "dob_generic",

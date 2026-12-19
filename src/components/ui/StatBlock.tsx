@@ -55,6 +55,7 @@ export function StatBlock({
       <Stack spacing={compact ? 0.5 : 1} fullWidth className="min-w-0">
         <Text
           variant="caption"
+          component="div"
           color="muted"
           truncate={compact}
           className={cn(
@@ -84,7 +85,7 @@ export function StatBlock({
               {hint}
             </div>
           ) : (
-            <Text variant="caption" color="muted" className={hintClassName}>
+            <Text variant="caption" component="div" color="muted" className={hintClassName}>
               {hint}
             </Text>
           )

@@ -68,5 +68,15 @@ describe("POST /api/assistant", () => {
     const res = await POST(jsonRequest({ consent: true, message: "Hello", snapshot: {} }));
     expect(res.status).toBe(200);
     expect((await res.json()).reply).toBe("Here is your budget tip.");
+    expect(generateGeminiText).toHaveBeenCalledWith(
+      expect.objectContaining({ dedupeKey: expect.stringContaining("assistant:u1:") }),
+    );
+  });
+
+  it("returns 503 when AI is rate limited or unavailable", async () => {
+    vi.mocked(generateGeminiText).mockRejectedValueOnce(new Error(ERROR_MESSAGES.AI_RATE_LIMITED));
+    const res = await POST(jsonRequest({ consent: true, message: "Budget summary" }));
+    expect(res.status).toBe(503);
+    expect((await res.json()).error).toBe(ERROR_MESSAGES.AI_RATE_LIMITED);
   });
 });

@@ -88,29 +88,32 @@ export function PageSectionHeader({
 
   return (
     <div className={cn("min-w-0 w-full", className)}>
-      <Stack
-        direction="row"
-        spacing={DS_SPACING.INLINE}
-        alignItems="flex-start"
-        justifyContent="space-between"
-        fullWidth
-        className="md:hidden"
-      >
-        <Stack spacing={DS_SPACING.TIGHT} className="min-w-0 flex-1">
-          {descriptionNode}
-          {titleNode}
+      <div className="md:hidden">
+        <Stack
+          direction="row"
+          spacing={DS_SPACING.INLINE}
+          alignItems="flex-start"
+          justifyContent="space-between"
+          fullWidth
+        >
+          <Stack spacing={DS_SPACING.TIGHT} className="min-w-0 flex-1">
+            {descriptionNode}
+            {titleNode}
+          </Stack>
+          {actions ? (
+            <Box className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+              {actions}
+            </Box>
+          ) : null}
         </Stack>
-        {actions ? (
-          <Box className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-            {actions}
-          </Box>
-        ) : null}
-      </Stack>
+      </div>
 
-      <Stack spacing={1.25} fullWidth className="hidden min-w-0 md:flex">
-        {descriptionNode}
-        {desktopActions}
-      </Stack>
+      <div className="hidden md:block">
+        <Stack spacing={1.25} fullWidth className="min-w-0">
+          {descriptionNode}
+          {desktopActions}
+        </Stack>
+      </div>
     </div>
   );
 }

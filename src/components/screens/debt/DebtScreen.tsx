@@ -629,7 +629,7 @@ export function DebtScreen() {
       <Section
         title={UI_TEXT.DEBT_TRACKER}
         titleComponent="h1"
-        titleClassName="md:hidden"
+        titleClassName="hidden"
         eyebrow={UI_TEXT.DEBT_TRACKER_SUBTITLE}
         actions={headerActions}
         pageToolbarHeader

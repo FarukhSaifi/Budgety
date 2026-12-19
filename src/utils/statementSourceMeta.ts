@@ -68,8 +68,7 @@ export function buildImportSourceChips(input: {
 
   const file = (input.sourceFileName || "").trim();
   if (file && file !== "Gmail" && !/^Automate from Gmail/i.test(file)) {
-    const short = file.length > 28 ? `${file.slice(0, 25)}…` : file;
-    chips.push({ key: "file", label: short });
+    chips.push({ key: "file", label: file });
   }
 
   return chips;

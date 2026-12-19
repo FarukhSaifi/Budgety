@@ -15,7 +15,7 @@ const ISSUER_PATTERNS: Array<{ match: RegExp; issuer: string }> = [
   { match: /flipkart\s*axis|axis\s*bank|axis\b/i, issuer: "Axis" },
   { match: /pvr\s*inox\s*kotak|kotak/i, issuer: "Kotak" },
   { match: /idfc\s*first|idfc/i, issuer: "IDFC FIRST" },
-  { match: /indusind/i, issuer: "IndusInd" },
+  { match: /\bindus(?:ind)?(?:\s*bank)?\b/i, issuer: "IndusInd" },
   { match: /sbi\s*card|simplysave|sbicard/i, issuer: "SBI Card" },
   { match: /american\s*express|amex/i, issuer: "Amex" },
   { match: /hdfc/i, issuer: "HDFC" },

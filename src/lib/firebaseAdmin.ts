@@ -34,13 +34,17 @@ function isAdminConfigured(): boolean {
   return Boolean(resolveProjectId() && process.env[FIREBASE_ADMIN_ENV.CLIENT_EMAIL]?.trim() && resolvePrivateKey());
 }
 
-let adminApp: App | null = null;
+const globalForAdmin = globalThis as typeof globalThis & {
+  __budgetyFirebaseAdminApp?: App;
+  __budgetyFirebaseAdminAuth?: Auth;
+  __budgetyFirebaseAdminFirestore?: Firestore;
+};
 
 export function getFirebaseAdminApp(): App {
-  if (adminApp) return adminApp;
+  if (globalForAdmin.__budgetyFirebaseAdminApp) return globalForAdmin.__budgetyFirebaseAdminApp;
   if (getApps().length > 0) {
-    adminApp = getApps()[0]!;
-    return adminApp;
+    globalForAdmin.__budgetyFirebaseAdminApp = getApps()[0]!;
+    return globalForAdmin.__budgetyFirebaseAdminApp;
   }
 
   if (!isAdminConfigured()) {
@@ -50,28 +54,31 @@ export function getFirebaseAdminApp(): App {
   const projectId = resolveProjectId()!;
   const emulatorHost = process.env.FIREBASE_AUTH_EMULATOR_HOST?.trim();
 
-  if (emulatorHost) {
-    adminApp = initializeApp({ projectId });
-    return adminApp;
-  }
-
-  adminApp = initializeApp({
-    credential: cert({
-      projectId,
-      clientEmail: process.env[FIREBASE_ADMIN_ENV.CLIENT_EMAIL]!.trim(),
-      privateKey: resolvePrivateKey()!,
-    }),
-    projectId,
-  });
-  return adminApp;
+  globalForAdmin.__budgetyFirebaseAdminApp = emulatorHost
+    ? initializeApp({ projectId })
+    : initializeApp({
+        credential: cert({
+          projectId,
+          clientEmail: process.env[FIREBASE_ADMIN_ENV.CLIENT_EMAIL]!.trim(),
+          privateKey: resolvePrivateKey()!,
+        }),
+        projectId,
+      });
+  return globalForAdmin.__budgetyFirebaseAdminApp;
 }
 
 export function getAdminAuth(): Auth {
-  return getAuth(getFirebaseAdminApp());
+  if (!globalForAdmin.__budgetyFirebaseAdminAuth) {
+    globalForAdmin.__budgetyFirebaseAdminAuth = getAuth(getFirebaseAdminApp());
+  }
+  return globalForAdmin.__budgetyFirebaseAdminAuth;
 }
 
 export function getAdminFirestore(): Firestore {
-  return getFirestore(getFirebaseAdminApp());
+  if (!globalForAdmin.__budgetyFirebaseAdminFirestore) {
+    globalForAdmin.__budgetyFirebaseAdminFirestore = getFirestore(getFirebaseAdminApp());
+  }
+  return globalForAdmin.__budgetyFirebaseAdminFirestore;
 }
 
 export function isFirebaseAdminConfigured(): boolean {

@@ -155,7 +155,7 @@ export function GoalsScreen() {
       <Section
         title={UI_TEXT.GOALS}
         titleComponent="h1"
-        titleClassName="md:hidden"
+        titleClassName="hidden"
         eyebrow={UI_TEXT.GOALS_PAGE_SUBTITLE}
         actions={headerActions}
         pageToolbarHeader

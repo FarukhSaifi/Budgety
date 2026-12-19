@@ -4,6 +4,12 @@ import { ERROR_MESSAGES, STATEMENT_IMPORT } from "@constants";
 
 import { collectNovelCategories } from "@utils/categoryNormalize";
 
+import { respondJsonOrSse } from "@/lib/api/sse";
+import { detectBankLabel } from "@/lib/gmail/lockedAttachmentMeta";
+import {
+  deriveStatementPdfPasswordCandidates,
+  tryPdfPasswordCandidates,
+} from "@/lib/gmail/statementPdfPassword";
 import { flagNearDuplicatesWithAi } from "@/lib/statement/aiNearDuplicate";
 import { classifyAiParseError, parseStatementWithAi } from "@/lib/statement/aiParse";
 import { parsePdfStatementChunked } from "@/lib/statement/chunkedParse";
@@ -38,7 +44,7 @@ function readPdfPassword(form: FormData): string | undefined {
   return trimmed || undefined;
 }
 
-export async function POST(request: Request) {
+async function handleParseStatement(request: Request): Promise<NextResponse> {
   try {
     await requireUserFromRequest(request);
 
@@ -75,7 +81,23 @@ export async function POST(request: Request) {
       const buffer = await entry.arrayBuffer();
       let chunked;
       try {
-        chunked = await parsePdfStatementChunked(buffer, { password: pdfPassword });
+        const bankLabel = detectBankLabel({ filename: entry.name }) || entry.name;
+        const candidates = deriveStatementPdfPasswordCandidates({
+          requestPassword: pdfPassword,
+          filename: entry.name,
+          bankLabel,
+        });
+        const unlock = await tryPdfPasswordCandidates({
+          bankLabel,
+          candidates,
+          tryUnencryptedFirst: !pdfPassword,
+          tryUnlock: (password) =>
+            parsePdfStatementChunked(buffer, { password: password || pdfPassword || undefined }),
+        });
+        if (!unlock.ok) {
+          throw unlock.lastError;
+        }
+        chunked = unlock.value;
       } catch (err) {
         if (isPdfPasswordError(err)) {
           const status =
@@ -85,6 +107,10 @@ export async function POST(request: Request) {
           return jsonError(err.message, status, err.code);
         }
         throw err;
+      }
+
+      if (!chunked) {
+        return jsonError(ERROR_MESSAGES.PARSE_STATEMENT_FAILED, 500);
       }
 
       if (chunked.transactions.length === 0) {
@@ -167,4 +193,8 @@ export async function POST(request: Request) {
     // Never forward unexpected Error.message (may embed upstream bodies).
     return jsonError(ERROR_MESSAGES.PARSE_STATEMENT_FAILED, 500);
   }
+}
+
+export async function POST(request: Request) {
+  return respondJsonOrSse(request, () => handleParseStatement(request), "parsing");
 }

@@ -6,12 +6,14 @@ import type { GmailUnlockAttachmentRequest } from "@/types/gmail";
 
 import { collectNovelCategories } from "@utils/categoryNormalize";
 
+import { respondJsonOrSse } from "@/lib/api/sse";
 import { GmailAuthError, resolveGmailAccessToken } from "@/lib/gmail/accessToken";
 import { downloadGmailAttachment, getGmailMessage } from "@/lib/gmail/gmailClient";
 import { buildLockedAttachmentMeta } from "@/lib/gmail/lockedAttachmentMeta";
 import {
   deriveStatementPdfPasswordCandidates,
   rememberBankPasswordApproach,
+  tryPdfPasswordCandidates,
   type DerivedPdfPasswordCandidate,
 } from "@/lib/gmail/statementPdfPassword";
 import { classifyAiParseError } from "@/lib/statement/aiParse";
@@ -30,13 +32,18 @@ function jsonError(message: string, status: number, code?: string) {
   return NextResponse.json(body, { status });
 }
 
-export async function POST(request: Request) {
+async function handleUnlockAttachment(
+  request: Request,
+  onProgress?: (info: unknown) => void,
+): Promise<NextResponse> {
   try {
     const body = (await request.json().catch(() => ({}))) as Partial<GmailUnlockAttachmentRequest>;
     const { userId } = await requireOwnedUserId(request, body.userId);
     const messageId = body.messageId?.trim();
     const attachmentId = body.attachmentId?.trim();
     const filenameHint = body.filename?.trim() || "";
+    // Blank password is valid: derive bank-specific then generic candidates and try them in order.
+    const typedPassword = typeof body.pdfPassword === "string" ? body.pdfPassword.trim() : "";
 
     if (!messageId || !attachmentId) {
       return jsonError(GMAIL_ERROR_MESSAGES.UNLOCK_MISSING_FIELDS, 400);
@@ -93,7 +100,7 @@ export async function POST(request: Request) {
     }
 
     const candidates: DerivedPdfPasswordCandidate[] = deriveStatementPdfPasswordCandidates({
-      requestPassword: typeof body.pdfPassword === "string" ? body.pdfPassword : undefined,
+      requestPassword: typedPassword || undefined,
       subject: emailContext.subject,
       snippet: emailContext.snippet,
       bodyText: emailContext.bodyText,
@@ -123,31 +130,23 @@ export async function POST(request: Request) {
 
     let chunked;
     let usedCandidate: DerivedPdfPasswordCandidate | undefined;
-    let lastPasswordError: unknown;
     try {
-      for (let i = 0; i < candidates.length; i++) {
-        const candidate = candidates[i]!;
-        try {
-          chunked = await parsePdfStatementChunked(arrayBuffer, { password: candidate.password });
-          usedCandidate = candidate;
-          lastPasswordError = undefined;
-          break;
-        } catch (err) {
-          if (isPdfPasswordError(err)) {
-            lastPasswordError = err;
-            if (i < candidates.length - 1) continue;
-          }
-          throw err;
-        }
+      onProgress?.({ stage: "unlocking" });
+      const unlock = await tryPdfPasswordCandidates({
+        bankLabel: emailContext.bankLabel,
+        candidates,
+        tryUnencryptedFirst: !typedPassword,
+        onAttempt: (info) => onProgress?.({ stage: "unlocking", ...info }),
+        tryUnlock: (password) =>
+          parsePdfStatementChunked(arrayBuffer, {
+            password: password || typedPassword || undefined,
+          }),
+      });
+      if (!unlock.ok) {
+        throw unlock.lastError ?? new Error(ERROR_MESSAGES.PDF_PASSWORD_REQUIRED);
       }
-      if (!chunked && lastPasswordError) throw lastPasswordError;
-      if (!chunked) {
-        return jsonError(
-          ERROR_MESSAGES.PDF_PASSWORD_REQUIRED,
-          STATEMENT_IMPORT.PDF_PASSWORD_REQUIRED_HTTP_STATUS,
-          STATEMENT_IMPORT.PDF_PASSWORD_CODES.REQUIRED,
-        );
-      }
+      chunked = unlock.value;
+      usedCandidate = unlock.candidate;
     } catch (err) {
       if (isPdfPasswordError(err)) {
         const status =
@@ -246,4 +245,12 @@ export async function POST(request: Request) {
     // Avoid leaking upstream/provider details from unexpected failures.
     return jsonError(GMAIL_ERROR_MESSAGES.UNLOCK_ATTACHMENT_FAILED, 500);
   }
+}
+
+export async function POST(request: Request) {
+  return respondJsonOrSse(
+    request,
+    (sendProgress) => handleUnlockAttachment(request, sendProgress),
+    "unlocking",
+  );
 }

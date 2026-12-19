@@ -125,4 +125,19 @@ describe("generateGeminiJson", () => {
       }),
     ).rejects.toThrow(ERROR_MESSAGES.AI_RATE_LIMITED);
   });
+
+  it("fails fast without rotating models on HTTP 402", async () => {
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockResolvedValueOnce(geminiHttpError(402) as Response);
+
+    await expect(
+      generateGeminiJson({
+        prompt: "credits depleted",
+        dedupeKey: "test-402-abort",
+        model: "a",
+        modelFallbacks: ["b", "c"],
+      }),
+    ).rejects.toThrow(ERROR_MESSAGES.AI_RATE_LIMITED);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });

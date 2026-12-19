@@ -15,8 +15,10 @@ import { applyCredBills, credBillsToastMessage } from "@utils/applyCredBills";
 import { toDuplicateCheckPayload } from "@utils/duplicatePayload";
 import { mergeLockedQueue } from "@utils/gmailLockedQueue";
 import { mergeReviewStaging } from "@utils/gmailReviewQueue";
+import { safeParseJsonResponse } from "@utils/safeApiJson";
 import { showSuccess, showWarning } from "@utils/toast";
 
+import { streamApiHeaders } from "@/lib/api/sse";
 import { authedFetch } from "@/lib/authedApiClient";
 
 /**
@@ -96,6 +98,7 @@ export function useGmailAutoSync() {
 
         const syncRes = await authedFetch("/api/gmail/sync", {
           method: "POST",
+          headers: streamApiHeaders(),
           signal: abortController.signal,
           body: JSON.stringify({
             userId,
@@ -106,13 +109,14 @@ export function useGmailAutoSync() {
           }),
         });
 
-        if (!syncRes.ok) {
+        const parsed = await safeParseJsonResponse<GmailSyncResponse>(syncRes, GMAIL_UI_TEXT.AUTO_SYNC_FAILED);
+        if (!parsed.ok || !parsed.data) {
           throw new Error(GMAIL_UI_TEXT.AUTO_SYNC_FAILED);
         }
 
         if (cancelled) return;
 
-        const data = (await syncRes.json()) as GmailSyncResponse;
+        const data = parsed.data;
         sessionStorage.setItem(sessionKey, String(now));
 
         const locked = data.meta?.lockedAttachments ?? [];

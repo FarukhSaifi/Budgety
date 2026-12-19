@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { DISPLAY_LIMITS, ERROR_MESSAGES, STATEMENT_IMPORT } from "@constants";
+import { ASSISTANT_AI, DISPLAY_LIMITS, ERROR_MESSAGES } from "@constants";
 
 import { generateGeminiText, hasGeminiApiKey } from "@/lib/ai/geminiClient";
 import { buildAssistantSystemPrompt, formatSnapshotForPrompt, type FinanceSnapshot } from "@/lib/assistant/prompt";
@@ -22,7 +22,7 @@ function jsonError(message: string, status: number) {
 
 export async function POST(request: Request) {
   try {
-    await requireUserFromRequest(request);
+    const decoded = await requireUserFromRequest(request);
 
     let body: AssistantBody;
     try {
@@ -52,9 +52,10 @@ export async function POST(request: Request) {
       prompt: `FinanceSnapshot:\n${snapshotJson}\n\nUser question: ${message}`,
       systemInstruction: buildAssistantSystemPrompt(),
       temperature: 0.4,
-      model: STATEMENT_IMPORT.GEMINI_MODEL,
+      model: ASSISTANT_AI.PRIMARY_MODEL,
+      modelFallbacks: ASSISTANT_AI.MODEL_FALLBACKS,
       timeoutMs: 30_000,
-      dedupeKey: `assistant:${message.slice(0, 120)}:${snapshotJson.slice(0, 200)}`,
+      dedupeKey: `assistant:${decoded.uid}:${message.slice(0, 120)}:${snapshotJson.slice(0, 200)}`,
     });
 
     if (!reply) {
@@ -74,6 +75,9 @@ export async function POST(request: Request) {
       return jsonError(ERROR_MESSAGES.ASSISTANT_TIMEOUT, 504);
     }
     if (message === ERROR_MESSAGES.AI_API_KEY_MISSING) {
+      return jsonError(message, 503);
+    }
+    if (message === ERROR_MESSAGES.AI_RATE_LIMITED || message === ERROR_MESSAGES.AI_UNAVAILABLE) {
       return jsonError(message, 503);
     }
     // Never forward unexpected Error.message (may embed upstream bodies).

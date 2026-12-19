@@ -137,39 +137,39 @@ export function GmailSyncPanel({
       <Spinner className="h-4 w-4" /> {GMAIL_UI_TEXT.CHECKING}
     </div>
   ) : status.connected ? (
-  <>
-    <Button
-      type="button"
-      variant="secondary"
-      size="md"
-      aria-expanded={showOptions}
-      aria-controls="gmail-sync-options-panel"
-      onClick={() => setShowOptions(!showOptions)}
-      className="min-h-11 flex-1 text-xs sm:flex-none"
-    >
-      {showOptions ? GMAIL_UI_TEXT.HIDE_OPTIONS : GMAIL_UI_TEXT.SHOW_OPTIONS}
-    </Button>
-    <Button
-      type="button"
-      variant="primary"
-      size="md"
-      disabled={syncing}
-      onClick={handleSync}
-      className="flex min-h-11 flex-1 items-center justify-center gap-1.5 text-xs font-medium sm:flex-none"
-    >
-      {syncing ? (
-        <>
-          <Spinner className="h-3.5 w-3.5" />
-          <span>{GMAIL_UI_TEXT.SCANNING}</span>
-        </>
-      ) : (
-        <>
-          <RefreshIcon className="h-3.5 w-3.5" />
-          <span>{GMAIL_UI_TEXT.SYNC_BUTTON}</span>
-        </>
-      )}
-    </Button>
-  </>
+    <>
+      <Button
+        type="button"
+        variant="secondary"
+        size="md"
+        aria-expanded={showOptions}
+        aria-controls="gmail-sync-options-panel"
+        onClick={() => setShowOptions(!showOptions)}
+        className="min-h-11 flex-1 text-xs sm:flex-none"
+      >
+        {showOptions ? GMAIL_UI_TEXT.HIDE_OPTIONS : GMAIL_UI_TEXT.SHOW_OPTIONS}
+      </Button>
+      <Button
+        type="button"
+        variant="primary"
+        size="md"
+        disabled={syncing}
+        onClick={handleSync}
+        className="flex min-h-11 flex-1 items-center justify-center gap-1.5 text-xs font-medium sm:flex-none"
+      >
+        {syncing ? (
+          <>
+            <Spinner className="h-3.5 w-3.5" />
+            <span>{GMAIL_UI_TEXT.SCANNING}</span>
+          </>
+        ) : (
+          <>
+            <RefreshIcon className="h-3.5 w-3.5" />
+            <span>{GMAIL_UI_TEXT.SYNC_BUTTON}</span>
+          </>
+        )}
+      </Button>
+    </>
   ) : (
     <Button
       type="button"
@@ -300,11 +300,10 @@ export function GmailSyncPanel({
                   role="radio"
                   aria-checked={rangeMode === "preset"}
                   onClick={() => setRangeMode("preset")}
-                  className={`rounded-sm px-2.5 py-1 text-xs font-medium transition-colors duration-fast ease-standard ${
-                    rangeMode === "preset"
+                  className={`rounded-sm px-2.5 py-1 text-xs font-medium transition-colors duration-fast ease-standard ${rangeMode === "preset"
                       ? "bg-card text-brand-deep shadow-card"
                       : "text-on-surface-variant hover:text-brand-deep"
-                  }`}
+                    }`}
                 >
                   {GMAIL_UI_TEXT.DATE_RANGE_PRESET}
                 </button>
@@ -313,11 +312,10 @@ export function GmailSyncPanel({
                   role="radio"
                   aria-checked={rangeMode === "custom"}
                   onClick={() => setRangeMode("custom")}
-                  className={`rounded-sm px-2.5 py-1 text-xs font-medium transition-colors duration-fast ease-standard ${
-                    rangeMode === "custom"
+                  className={`rounded-sm px-2.5 py-1 text-xs font-medium transition-colors duration-fast ease-standard ${rangeMode === "custom"
                       ? "bg-card text-brand-deep shadow-card"
                       : "text-on-surface-variant hover:text-brand-deep"
-                  }`}
+                    }`}
                 >
                   {GMAIL_UI_TEXT.DATE_RANGE_CUSTOM}
                 </button>

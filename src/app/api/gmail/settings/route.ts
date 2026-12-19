@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { GMAIL_ERROR_MESSAGES } from "@constants";
 
-import { updateAutoSyncSettings } from "@/lib/gmail/storage";
+import { GmailStorageError, updateAutoSyncSettings } from "@/lib/gmail/storage";
 import { requireOwnedUserId, UserAuthError } from "@/lib/userAuth";
 
 export const runtime = "nodejs";
@@ -34,6 +34,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: true });
   } catch (err) {
     if (err instanceof UserAuthError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    if (err instanceof GmailStorageError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
     return NextResponse.json(

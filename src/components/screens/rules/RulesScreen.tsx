@@ -423,7 +423,7 @@ export function RulesScreen() {
       <Section
         title={UI_TEXT.RULES_TITLE}
         titleComponent="h1"
-        titleClassName="md:hidden"
+        titleClassName="hidden"
         eyebrow={UI_TEXT.RULES_SUBTITLE}
         actions={headerActions}
         pageToolbarHeader

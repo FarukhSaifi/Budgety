@@ -31,15 +31,33 @@ vi.mock("@/lib/statement/extractText", () => ({
   normalizeStatementText: (t: string) => t,
 }));
 
+vi.mock("@/lib/gmail/statementPdfPassword", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/gmail/statementPdfPassword")>(
+    "@/lib/gmail/statementPdfPassword",
+  );
+  return {
+    ...actual,
+    deriveStatementPdfPasswordCandidates: vi.fn(),
+  };
+});
+
+import {
+  __resetBankUnlockSessionForTests,
+  deriveStatementPdfPasswordCandidates,
+} from "@/lib/gmail/statementPdfPassword";
 import { flagNearDuplicatesWithAi } from "@/lib/statement/aiNearDuplicate";
 import { parseStatementWithAi } from "@/lib/statement/aiParse";
+import { parsePdfStatementChunked } from "@/lib/statement/chunkedParse";
+import { PdfPasswordError } from "@/lib/statement/pdfPasswordError";
 import { requireUserFromRequest, UserAuthError } from "@/lib/userAuth";
 
 import { POST } from "./route";
 
 describe("POST /api/parse-statement", () => {
   beforeEach(() => {
+    __resetBankUnlockSessionForTests();
     vi.mocked(requireUserFromRequest).mockResolvedValue({ uid: "u1" } as never);
+    vi.mocked(parsePdfStatementChunked).mockReset();
     vi.mocked(flagNearDuplicatesWithAi).mockResolvedValue({
       transactions: [{ title: "Row", amount: 1, type: "expense", date: "2025-01-01" }],
       meta: {},
@@ -101,5 +119,38 @@ describe("POST /api/parse-statement", () => {
     const body = await res.json();
     expect(body.transactions).toHaveLength(1);
     expect(body.meta.source).toBe("csv");
+  });
+
+  it("auto-retries derived password candidates when an uploaded PDF is locked", async () => {
+    vi.mocked(deriveStatementPdfPasswordCandidates).mockReturnValue([
+      { password: "wrong", ruleId: "dob_ddmmyyyy" },
+      { password: "faru2702", ruleId: "name4_dob_ddmm" },
+    ]);
+    vi.mocked(parsePdfStatementChunked)
+      .mockRejectedValueOnce(new PdfPasswordError(STATEMENT_IMPORT.PDF_PASSWORD_CODES.REQUIRED, "required"))
+      .mockRejectedValueOnce(new PdfPasswordError(STATEMENT_IMPORT.PDF_PASSWORD_CODES.INCORRECT, "incorrect"))
+      .mockResolvedValueOnce({
+        transactions: [{ title: "Swiggy", amount: 250, type: "expense", date: "2026-12-01" }],
+        meta: { chunksSucceeded: 1, chunksFailed: 0 },
+      } as never);
+
+    const form = new FormData();
+    form.append(
+      STATEMENT_IMPORT.FIELD_NAME,
+      new File(["%PDF-1.4"], "IndusInd_Statement.pdf", { type: "application/pdf" }),
+    );
+    const res = await POST(
+      new Request("http://localhost/api/parse-statement", {
+        method: "POST",
+        headers: { Authorization: "Bearer tok" },
+        body: form,
+      }),
+    );
+
+    expect(res.status).toBe(200);
+    expect(parsePdfStatementChunked).toHaveBeenCalledTimes(3);
+    expect(parsePdfStatementChunked).toHaveBeenLastCalledWith(expect.any(ArrayBuffer), {
+      password: "faru2702",
+    });
   });
 });

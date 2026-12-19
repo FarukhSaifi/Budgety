@@ -51,7 +51,7 @@ const BILL_ICONS: { match: RegExp; Icon: IconComponent; wrap: string }[] = [
     wrap: "bg-primary-soft text-primary-main",
   },
   {
-    match: /cred|credit\s*card|amex|icici|hdfc|kotak|indusind|axis|sbicard/i,
+    match: /cred|credit\s*card|amex|icici|hdfc|kotak|indus(?:ind)?|axis|sbicard/i,
     Icon: ScheduleIcon,
     wrap: "bg-amber-50 text-amber-800",
   },

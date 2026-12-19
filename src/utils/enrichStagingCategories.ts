@@ -3,15 +3,14 @@ import { CATEGORY_AI, EXPENSE_CATEGORIES, INCOME_CATEGORIES } from "@constants";
 import { applyCategorizationRules } from "@utils/applyCategorizationRules";
 import { collectNovelCategories, type CategoryBuckets } from "@utils/categoryNormalize";
 import type { StagingRow } from "@utils/importHelpers";
-import { requestCategorySuggestion } from "@utils/suggestCategoryClient";
-import { applyKnownUpiPayeeCategory } from "@utils/transactionCategorization";
+import { requestCategorySuggestions } from "@utils/suggestCategoryClient";
+import { applyKnownUpiPayeeCategory, categorizeTransaction } from "@utils/transactionCategorization";
 
 import type { CategorizationRule } from "@/types";
 
 const OTHER_INCOME = INCOME_CATEGORIES.OTHER;
 const OTHER_EXPENSE = EXPENSE_CATEGORIES.OTHER;
 const MAX_UNIQUE_SUGGESTS = CATEGORY_AI.MAX_UNIQUE_SUGGESTS;
-const CONCURRENCY = CATEGORY_AI.ENRICH_CONCURRENCY;
 
 function isOtherCategory(category: string, type: StagingRow["type"]): boolean {
   const other = type === "income" ? OTHER_INCOME : OTHER_EXPENSE;
@@ -20,8 +19,15 @@ function isOtherCategory(category: string, type: StagingRow["type"]): boolean {
 
 function applyPayeeOverrides(rows: StagingRow[]): StagingRow[] {
   return rows.map((row) => {
-    const category = applyKnownUpiPayeeCategory(row.title, row.type, row.category);
-    return category === row.category ? row : { ...row, category };
+    const withPayee = applyKnownUpiPayeeCategory(row.title, row.type, row.category);
+    if (withPayee !== row.category) return { ...row, category: withPayee };
+    if (isOtherCategory(row.category, row.type)) {
+      const fromKeywords = categorizeTransaction(row.title, row.type);
+      if (fromKeywords && !isOtherCategory(fromKeywords, row.type)) {
+        return { ...row, category: fromKeywords };
+      }
+    }
+    return row;
   });
 }
 
@@ -75,21 +81,20 @@ export async function enrichStagingCategoriesWithAi(
   const suggestions = new Map<string, string>();
   const jobs = [...uniqueKeys.entries()];
 
-  for (let i = 0; i < jobs.length; i += CONCURRENCY) {
-    const batch = jobs.slice(i, i + CONCURRENCY);
-    await Promise.all(
-      batch.map(async ([key, job]) => {
-        const result = await requestCategorySuggestion({
-          title: job.title,
-          amount: job.amount,
-          typeHint: job.type,
-          existingCategories: existing,
-        });
-        if (result.ok && result.data.category) {
-          suggestions.set(key, result.data.category);
-        }
-      }),
-    );
+  const batch = await requestCategorySuggestions(
+    jobs.map(([, job]) => ({
+      title: job.title,
+      amount: job.amount,
+      typeHint: job.type,
+    })),
+    existing,
+  );
+
+  if (batch.ok) {
+    jobs.forEach(([key], index) => {
+      const category = batch.data[index]?.category;
+      if (category) suggestions.set(key, category);
+    });
   }
 
   const enriched = withPayees.map((row) => {

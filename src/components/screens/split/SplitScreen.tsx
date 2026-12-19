@@ -590,7 +590,7 @@ export function SplitScreen() {
       <Section
         title={UI_TEXT.SPLIT_TRACKER}
         titleComponent="h1"
-        titleClassName="md:hidden"
+        titleClassName="hidden"
         eyebrow={UI_TEXT.SPLIT_TRACKER_SUBTITLE}
         actions={headerActions}
         pageToolbarHeader

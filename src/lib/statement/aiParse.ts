@@ -15,6 +15,7 @@ import {
   formatKnownUpiPayeePromptRules,
 } from "@utils/transactionCategorization";
 
+import { buildVertexGenerateUrl, getVertexAccessToken, isVertexAiConfigured, resolveVertexConfig } from "@/lib/ai/vertexAuth";
 import { truncateForAi } from "@/lib/statement/extractText";
 import type { ParsedStatementTransaction } from "@/lib/statement/types";
 import type { PaymentMode, TransactionType } from "@/types";
@@ -153,6 +154,7 @@ function resolveOpenAiApiKey(): string | null {
 }
 
 function resolveProvider(): { provider: AiProvider; apiKey: string } | null {
+  if (isVertexAiConfigured()) return { provider: "google", apiKey: resolveGoogleApiKey() || "" };
   const googleKey = resolveGoogleApiKey();
   if (googleKey) return { provider: "google", apiKey: googleKey };
 
@@ -177,7 +179,7 @@ function geminiModelsToTry(): string[] {
 }
 
 function throwForGeminiHttpStatus(status: number): never {
-  if (status === 429) {
+  if (status === 402 || status === 429) {
     throw new Error(ERROR_MESSAGES.AI_RATE_LIMITED);
   }
   if (status === 503) {
@@ -193,16 +195,20 @@ type GeminiAttemptResult =
 
 async function attemptGeminiModel(
   model: string,
-  apiKey: string,
+  auth: { kind: "apiKey"; key: string } | { kind: "vertex"; url: string; token: string },
   statementText: string,
 ): Promise<GeminiAttemptResult> {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+  const url =
+    auth.kind === "vertex"
+      ? auth.url
+      : `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+  const headers: Record<string, string> =
+    auth.kind === "vertex"
+      ? { "Content-Type": "application/json", Authorization: `Bearer ${auth.token}` }
+      : { "Content-Type": "application/json", "x-goog-api-key": auth.key };
   const response = await fetch(url, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-goog-api-key": apiKey,
-    },
+    headers,
     body: JSON.stringify({
       systemInstruction: {
         parts: [{ text: buildSystemPrompt() }],
@@ -277,15 +283,44 @@ async function attemptGeminiModel(
 
 async function parseWithGoogle(statementText: string, apiKey: string): Promise<ParsedStatementTransaction[]> {
   const models = geminiModelsToTry();
+  const vertexConfig = resolveVertexConfig();
+  let vertexToken: string | null = null;
+  if (vertexConfig) {
+    try {
+      vertexToken = await getVertexAccessToken(vertexConfig);
+    } catch {
+      vertexToken = null;
+    }
+  }
   let lastStatus = 0;
 
   for (const model of models) {
+    const auth =
+      vertexConfig && vertexToken
+        ? { kind: "vertex" as const, url: buildVertexGenerateUrl(vertexConfig, model), token: vertexToken }
+        : apiKey
+          ? { kind: "apiKey" as const, key: apiKey }
+          : null;
+    if (!auth) throw new Error(ERROR_MESSAGES.AI_API_KEY_MISSING);
+
     const maxAttempts = STATEMENT_IMPORT.AI_RETRY_MAX_ATTEMPTS;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      const result = await attemptGeminiModel(model, apiKey, statementText);
+      const result = await attemptGeminiModel(model, auth, statementText);
       if (result.ok) return result.transactions;
 
       lastStatus = result.status;
+      if (auth.kind === "vertex" && result.status === 403 && apiKey) {
+        vertexToken = null;
+        const fallbackRes = await attemptGeminiModel(model, { kind: "apiKey", key: apiKey }, statementText);
+        if (fallbackRes.ok) return fallbackRes.transactions;
+        lastStatus = fallbackRes.status;
+        if (fallbackRes.status === 402) throwForGeminiHttpStatus(402);
+        if (fallbackRes.rotateModel) break;
+        continue;
+      }
+      if (result.status === 402) {
+        throwForGeminiHttpStatus(402);
+      }
       if (result.rotateModel) break;
       if (attempt >= maxAttempts) break;
 
@@ -307,7 +342,7 @@ export function classifyAiParseError(err: unknown): {
   if (!(err instanceof Error)) return null;
   const message = err.message;
 
-  if (message === ERROR_MESSAGES.AI_RATE_LIMITED || message.includes("HTTP 429")) {
+  if (message === ERROR_MESSAGES.AI_RATE_LIMITED || message.includes("HTTP 429") || message.includes("HTTP 402")) {
     return {
       code: STATEMENT_IMPORT.AI_ERROR_CODES.RATE_LIMITED,
       message: ERROR_MESSAGES.AI_RATE_LIMITED,

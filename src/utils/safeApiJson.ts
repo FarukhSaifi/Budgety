@@ -1,6 +1,8 @@
-import { ERROR_MESSAGES } from "@constants";
+import { API_STREAM, ERROR_MESSAGES } from "@constants";
 
 import { apiHttpStatusUserMessage, isDevEnvironment } from "@utils/userFacingMessage";
+
+import { readApiJsonOrSse, StreamApiError } from "@/lib/api/sse";
 
 export interface SafeApiResponse<T> {
   ok: boolean;
@@ -41,6 +43,30 @@ export async function safeParseJsonResponse<T>(
   res: Response,
   fallbackError: string = ERROR_MESSAGES.REQUEST_FAILED,
 ): Promise<SafeApiResponse<T>> {
+  const contentType = res.headers.get("content-type") || "";
+  if (contentType.includes(API_STREAM.ACCEPT)) {
+    try {
+      const data = await readApiJsonOrSse<T>(res);
+      return { ok: true, status: res.status, data, error: null };
+    } catch (err) {
+      if (err instanceof StreamApiError) {
+        const payload = err.payload as T | null;
+        return {
+          ok: false,
+          status: err.status,
+          data: payload,
+          error: err.message || httpStatusFallback(err.status, fallbackError),
+        };
+      }
+      return {
+        ok: false,
+        status: res.status || 500,
+        data: null,
+        error: fallbackError,
+      };
+    }
+  }
+
   const text = await res.text().catch(() => "");
   let data: T | null = null;
 

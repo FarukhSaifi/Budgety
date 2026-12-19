@@ -8,6 +8,9 @@ import {
   EXPENSE_CATEGORIES,
   INCOME_CATEGORIES,
   NUMBER_FORMAT,
+  IMPORT_CHIP_WRAP_CLASS,
+  IMPORT_FILE_CHIP_CLASS,
+  IMPORT_STATUS_CHIP_CLASS,
   RESPONSIVE,
   TRANSACTION_TYPES,
   UI_TEXT,
@@ -17,7 +20,7 @@ import { PAYMENT_MODES_LIST } from "@constants/firestore";
 
 import { CategoryPicker, Button } from "@common";
 
-import { BudgetyDatePicker, Chip, SourceMetaLine, SurfaceCard, Text } from "@ui";
+import { BudgetyDatePicker, Chip, SurfaceCard, Text } from "@ui";
 
 import { CheckCircleIcon, WarningIcon } from "@components/icons";
 
@@ -25,11 +28,13 @@ import { useCurrencyFormatter } from "@hooks/useCurrencyFormatter";
 import { formatForDisplay, toStorageDate } from "@hooks/useDateFormatter";
 import { cn } from "@utils/cn";
 import type { DuplicateReason } from "@utils/duplicateDetection";
+import { importBankChipClass } from "@utils/importBankChip";
 import { stagingRowNeedsReview } from "@utils/importHelpers";
 import { buildImportSourceChips, type ImportSourceChip } from "@utils/statementSourceMeta";
 
 import type { PaymentMode, TransactionType } from "@/types";
 
+import { ImportFileName } from "./ImportFileName";
 import type { ImportPreviewRowProps } from "./ImportPreviewRow.types";
 
 export type { ImportPreviewRowProps, StagingRowPatch } from "./ImportPreviewRow.types";
@@ -45,22 +50,39 @@ function duplicateReasonLabel(reason?: DuplicateReason | null): string {
   return UI_TEXT.IMPORT_DUPLICATE_BADGE;
 }
 
+function sourceChipClass(chip: ImportSourceChip): string {
+  if (chip.key === "bank") return importBankChipClass(chip.label);
+  if (chip.key === "card") return IMPORT_STATUS_CHIP_CLASS.card;
+  if (chip.key === "period") return IMPORT_STATUS_CHIP_CLASS.period;
+  return IMPORT_STATUS_CHIP_CLASS.file;
+}
+
 function ImportSourceMeta({ chips }: { chips: ImportSourceChip[] }) {
-  const mobileParts = chips.filter((c) => c.key !== "file").map((c) => c.label);
-  const desktopParts = chips.map((c) => c.label);
+  if (chips.length === 0) return null;
   return (
-    <>
-      <SourceMetaLine
-        parts={mobileParts}
-        className="sm:hidden"
-        aria-label={UI_TEXT.IMPORT_SOURCE_CHIPS_ARIA}
-      />
-      <SourceMetaLine
-        parts={desktopParts}
-        className="hidden sm:block"
-        aria-label={UI_TEXT.IMPORT_SOURCE_CHIPS_ARIA}
-      />
-    </>
+    <div className={IMPORT_CHIP_WRAP_CLASS} aria-label={UI_TEXT.IMPORT_SOURCE_CHIPS_ARIA}>
+      {chips.map((chip) =>
+        chip.key === "file" ? (
+          <span
+            key={`${chip.key}:${chip.label}`}
+            className={`${IMPORT_FILE_CHIP_CLASS} ${IMPORT_STATUS_CHIP_CLASS.file}`}
+            title={chip.label}
+          >
+            <ImportFileName name={chip.label} />
+          </span>
+        ) : (
+          <Chip
+            key={`${chip.key}:${chip.label}`}
+            as="span"
+            size="sm"
+            title={chip.label}
+            className={sourceChipClass(chip)}
+          >
+            {chip.label}
+          </Chip>
+        ),
+      )}
+    </div>
   );
 }
 
@@ -119,9 +141,8 @@ function ImportPreviewRowInner({
     <Chip
       as="span"
       size="sm"
-      tone="warning"
       leftIcon={<WarningIcon className="h-3 w-3 shrink-0" aria-hidden />}
-      className="h-auto max-w-none px-2 py-1 text-[10px] font-bold uppercase tracking-wide"
+      className={`h-auto max-w-none px-2 py-1 text-[10px] font-bold uppercase tracking-wide ${IMPORT_STATUS_CHIP_CLASS.duplicate}`}
     >
       {UI_TEXT.IMPORT_STATUS_DUPLICATE}
     </Chip>
@@ -129,10 +150,9 @@ function ImportPreviewRowInner({
     <Chip
       as="span"
       size="sm"
-      tone="info"
       title={row.aiDuplicateReason || UI_TEXT.IMPORT_AI_DUPLICATE_BADGE}
       leftIcon={<WarningIcon className="h-3 w-3 shrink-0" aria-hidden />}
-      className="h-auto max-w-none px-2 py-1 text-[10px] font-bold uppercase tracking-wide"
+      className={`h-auto max-w-none px-2 py-1 text-[10px] font-bold uppercase tracking-wide ${IMPORT_STATUS_CHIP_CLASS.aiDuplicate}`}
     >
       {UI_TEXT.IMPORT_AI_DUPLICATE_BADGE}
     </Chip>
@@ -140,9 +160,8 @@ function ImportPreviewRowInner({
     <Chip
       as="span"
       size="sm"
-      tone="warning"
       leftIcon={<WarningIcon className="h-3 w-3 shrink-0" aria-hidden />}
-      className="h-auto max-w-none px-2 py-1 text-[10px] font-bold uppercase tracking-wide"
+      className={`h-auto max-w-none px-2 py-1 text-[10px] font-bold uppercase tracking-wide ${IMPORT_STATUS_CHIP_CLASS.review}`}
     >
       {UI_TEXT.IMPORT_STATUS_REVIEW}
     </Chip>
@@ -150,9 +169,8 @@ function ImportPreviewRowInner({
     <Chip
       as="span"
       size="sm"
-      tone="success"
       leftIcon={<CheckCircleIcon className="h-3 w-3 shrink-0" aria-hidden />}
-      className="h-auto max-w-none px-2 py-1 text-[10px] font-bold uppercase tracking-wide"
+      className={`h-auto max-w-none px-2 py-1 text-[10px] font-bold uppercase tracking-wide ${IMPORT_STATUS_CHIP_CLASS.valid}`}
     >
       {UI_TEXT.IMPORT_STATUS_VALID}
     </Chip>

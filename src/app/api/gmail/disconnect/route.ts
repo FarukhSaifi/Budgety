@@ -19,9 +19,6 @@ export async function POST(request: Request) {
     if (err instanceof UserAuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : GMAIL_ERROR_MESSAGES.DISCONNECT_FAILED },
-      { status: 500 },
-    );
+    return NextResponse.json({ error: GMAIL_ERROR_MESSAGES.DISCONNECT_FAILED }, { status: 500 });
   }
 }

@@ -1,6 +1,13 @@
 import { NextResponse } from "next/server";
 
-import { API_RATE_LIMIT, CRED_ERROR_MESSAGES, ERROR_MESSAGES, GMAIL_DEFAULTS, GMAIL_ERROR_MESSAGES } from "@constants";
+import {
+  API_RATE_LIMIT,
+  CRED_ERROR_MESSAGES,
+  ERROR_MESSAGES,
+  GMAIL_DEFAULTS,
+  GMAIL_ERROR_MESSAGES,
+  GMAIL_UI_TEXT,
+} from "@constants";
 
 import type { GmailLockedAttachment, GmailSyncResponse } from "@/types/gmail";
 
@@ -9,6 +16,7 @@ import { collectNovelCategories } from "@utils/categoryNormalize";
 import { hasDuplicate } from "@utils/duplicateDetection";
 import { runWithConcurrency } from "@utils/runWithConcurrency";
 
+import { respondJsonOrSse } from "@/lib/api/sse";
 import { GmailAuthError, resolveGmailAccessToken } from "@/lib/gmail/accessToken";
 import { buildGmailBankQuery } from "@/lib/gmail/bankFilters";
 import { syncCredEmails } from "@/lib/gmail/credSync";
@@ -23,7 +31,9 @@ import {
 import { buildLockedAttachmentMeta } from "@/lib/gmail/lockedAttachmentMeta";
 import {
   deriveStatementPdfPasswordCandidates,
+  rememberBankPasswordApproach,
   resolveStatementPdfPasswords,
+  tryPdfPasswordCandidates,
 } from "@/lib/gmail/statementPdfPassword";
 import { updateLastSync } from "@/lib/gmail/storage";
 import { checkRateLimit } from "@/lib/rateLimit";
@@ -120,56 +130,59 @@ async function parseAttachment(
         bankLabel: lockedMeta.bankLabel,
         filename,
       });
-      const candidates =
-        derived.length > 0 ? derived : [{ password: undefined as unknown as string, ruleId: "unknown" as const }];
-      let lastPasswordError: unknown;
-      for (let i = 0; i < candidates.length; i++) {
-        const candidate = candidates[i]!;
-        try {
-          // Defer AI near-dupe to the final sync merge (cross-message + existing sample).
-          const chunked = await parsePdfStatementChunked(arrayBuffer, {
-            password: candidate.password || undefined,
+      const unlock = await tryPdfPasswordCandidates({
+        bankLabel: lockedMeta.bankLabel,
+        candidates: derived,
+        tryUnencryptedFirst: true,
+        tryUnlock: (password) =>
+          parsePdfStatementChunked(arrayBuffer, {
+            password: password || undefined,
             runAiNearDuplicate: false,
-          });
-          const errors: string[] = [];
-          if (chunked.meta.chunkErrors?.length) {
-            errors.push(...chunked.meta.chunkErrors);
-          }
-          if (!chunked.transactions.length && chunked.meta.chunksFailed > 0 && chunked.meta.chunksSucceeded === 0) {
-            return {
-              parsed: [],
-              error:
-                chunked.meta.chunkErrors?.[0] ??
-                GMAIL_ERROR_MESSAGES.ATTACHMENT_PARSE_FAILED.replace(
-                  "{filename}",
-                  att.filename || GMAIL_DEFAULTS.FALLBACK_ATTACHMENT_FILENAME,
-                ),
-            };
-          }
-          const withPassword = candidate.password
-            ? chunked.transactions.map((row) => ({
-                ...row,
-                statementPdfPassword: candidate.password,
-                statementPdfPasswordRule: candidate.ruleId,
-              }))
-            : chunked.transactions;
-          return {
-            parsed: withPassword,
-            error: errors.length ? errors.join(" ") : undefined,
-          };
-        } catch (err) {
-          if (isPdfPasswordError(err)) {
-            lastPasswordError = err;
-            if (i < candidates.length - 1) continue;
-            break;
-          }
-          throw err;
-        }
+          }),
+      });
+      if (!unlock.ok) {
+        throw unlock.lastError;
       }
-      if (lastPasswordError && isPdfPasswordError(lastPasswordError)) {
-        throw lastPasswordError;
+      const chunked = unlock.value;
+      const candidate = unlock.candidate;
+      const errors: string[] = [];
+      if (chunked.meta.chunkErrors?.length) {
+        errors.push(...chunked.meta.chunkErrors);
       }
-      return { parsed: [] };
+      if (!chunked.transactions.length && chunked.meta.chunksFailed > 0 && chunked.meta.chunksSucceeded === 0) {
+        return {
+          parsed: [],
+          error:
+            chunked.meta.chunkErrors?.[0] ??
+            GMAIL_ERROR_MESSAGES.ATTACHMENT_PARSE_FAILED.replace(
+              "{filename}",
+              att.filename || GMAIL_DEFAULTS.FALLBACK_ATTACHMENT_FILENAME,
+            ),
+        };
+      }
+      if (
+        candidate?.password &&
+        lockedMeta.bankLabel &&
+        lockedMeta.bankLabel !== GMAIL_UI_TEXT.IMPORT_GMAIL_BANK_LABEL_FALLBACK
+      ) {
+        await rememberBankPasswordApproach({
+          bankLabel: lockedMeta.bankLabel,
+          ruleId: candidate.ruleId,
+          patternId: candidate.sourcePatternId,
+          password: candidate.password,
+        });
+      }
+      const withPassword = candidate?.password
+        ? chunked.transactions.map((row) => ({
+            ...row,
+            statementPdfPassword: candidate.password,
+            statementPdfPasswordRule: candidate.ruleId,
+          }))
+        : chunked.transactions;
+      return {
+        parsed: withPassword,
+        error: errors.length ? errors.join(" ") : undefined,
+      };
     }
 
     const extractedText = normalizeStatementText(new TextDecoder("utf-8").decode(data));
@@ -275,7 +288,7 @@ async function processMessage(
   return result;
 }
 
-export async function POST(request: Request) {
+async function handleGmailSync(request: Request): Promise<NextResponse> {
   try {
     const body = (await request.json().catch(() => ({}))) as SyncRequestBody;
     const { userId } = await requireOwnedUserId(request, body.userId);
@@ -456,4 +469,8 @@ export async function POST(request: Request) {
       { status: 500 },
     );
   }
+}
+
+export async function POST(request: Request) {
+  return respondJsonOrSse(request, () => handleGmailSync(request), "syncing");
 }

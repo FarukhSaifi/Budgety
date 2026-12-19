@@ -15,6 +15,16 @@ vi.mock("@/lib/userAuth", () => ({
 }));
 
 vi.mock("@/lib/gmail/storage", () => ({
+  GmailStorageError: class GmailStorageError extends Error {
+    code: string;
+    status: number;
+    constructor(message: string, code = "STORAGE_ERROR", status = 500) {
+      super(message);
+      this.name = "GmailStorageError";
+      this.code = code;
+      this.status = status;
+    }
+  },
   updateAutoSyncSettings: vi.fn(),
 }));
 

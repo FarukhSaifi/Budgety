@@ -334,7 +334,7 @@ export function BudgetsScreen() {
       <Section
         title={UI_TEXT.BUDGETS}
         titleComponent="h1"
-        titleClassName="md:hidden"
+        titleClassName="hidden"
         eyebrow={UI_TEXT.BUDGETS_SUBTITLE}
         actions={headerActions}
         pageToolbarHeader

@@ -1,5 +1,12 @@
 import { ERROR_MESSAGES, STATEMENT_IMPORT } from "@constants";
 
+import {
+  buildVertexGenerateUrl,
+  getVertexAccessToken,
+  isVertexAiConfigured,
+  resolveVertexConfig,
+} from "./vertexAuth";
+
 export type GeminiJsonResult = unknown;
 
 const DEFAULT_TIMEOUT_MS = 25_000;
@@ -18,7 +25,7 @@ export function getGeminiApiKey(): string {
 }
 
 export function hasGeminiApiKey(): boolean {
-  return Boolean(resolveGoogleApiKey());
+  return Boolean(resolveGoogleApiKey()) || isVertexAiConfigured();
 }
 
 export interface GeminiGenerateOptions {
@@ -56,7 +63,7 @@ export function resolveGeminiModelChain(primary?: string, fallbacks?: readonly s
 }
 
 function throwForGeminiHttpStatus(status: number): never {
-  if (status === 429) {
+  if (status === 402 || status === 429) {
     throw new Error(ERROR_MESSAGES.AI_RATE_LIMITED);
   }
   if (status === 503) {
@@ -65,15 +72,24 @@ function throwForGeminiHttpStatus(status: number): never {
   throw new Error(ERROR_MESSAGES.AI_PARSE_FAILED.replace("{message}", `HTTP ${status}`));
 }
 
-type AttemptResult = { ok: true; value: GeminiJsonResult } | { ok: false; status: number; rotateModel: boolean };
+type AttemptResult =
+  | { ok: true; value: GeminiJsonResult }
+  | { ok: false; status: number; rotateModel: boolean; abortChain?: boolean };
 
 async function attemptGeminiOnce(
   model: string,
-  apiKey: string,
+  auth: { kind: "apiKey"; key: string } | { kind: "vertex"; url: string; token: string },
   options: GeminiGenerateOptions,
   signal: AbortSignal,
 ): Promise<AttemptResult> {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+  const url =
+    auth.kind === "vertex"
+      ? auth.url
+      : `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+  const headers: Record<string, string> =
+    auth.kind === "vertex"
+      ? { "Content-Type": "application/json", Authorization: `Bearer ${auth.token}` }
+      : { "Content-Type": "application/json", "x-goog-api-key": auth.key };
   const body: Record<string, unknown> = {
     contents: [{ role: "user", parts: [{ text: options.prompt }] }],
     generationConfig: {
@@ -89,19 +105,18 @@ async function attemptGeminiOnce(
 
   const response = await fetch(url, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-goog-api-key": apiKey,
-    },
+    headers,
     body: JSON.stringify(body),
     signal,
   });
 
   if (!response.ok) {
     await response.text().catch(() => undefined);
+    // HTTP 402 (prepayment credits depleted) is project-wide — fail fast instead of rotating models.
     return {
       ok: false,
       status: response.status,
+      abortChain: response.status === 402,
       rotateModel: response.status === 429 || response.status === 404 || !isRetryableGeminiStatus(response.status),
     };
   }
@@ -140,7 +155,11 @@ async function attemptGeminiOnce(
  * Server-only.
  */
 export async function generateGeminiJson(options: GeminiGenerateOptions): Promise<GeminiJsonResult> {
-  const apiKey = getGeminiApiKey();
+  const vertexConfig = resolveVertexConfig();
+  const apiKey = resolveGoogleApiKey();
+  if (!vertexConfig && !apiKey) {
+    throw new Error(ERROR_MESSAGES.AI_API_KEY_MISSING);
+  }
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const models = options.disableFallbacks
     ? [options.model ?? STATEMENT_IMPORT.GEMINI_MODEL]
@@ -154,14 +173,48 @@ export async function generateGeminiJson(options: GeminiGenerateOptions): Promis
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     let lastStatus = 0;
+    let vertexToken: string | null = null;
+    if (vertexConfig) {
+      try {
+        vertexToken = await getVertexAccessToken(vertexConfig);
+      } catch {
+        vertexToken = null;
+      }
+    }
     try {
       for (const model of models) {
+        const auth =
+          vertexConfig && vertexToken
+            ? { kind: "vertex" as const, url: buildVertexGenerateUrl(vertexConfig, model), token: vertexToken }
+            : apiKey
+              ? { kind: "apiKey" as const, key: apiKey }
+              : null;
+        if (!auth) throw new Error(ERROR_MESSAGES.AI_API_KEY_MISSING);
+
         const maxAttempts = STATEMENT_IMPORT.AI_RETRY_MAX_ATTEMPTS;
         for (let attempt = 1; attempt <= maxAttempts; attempt++) {
           try {
-            const result = await attemptGeminiOnce(model, apiKey, options, controller.signal);
+            const result = await attemptGeminiOnce(model, auth, options, controller.signal);
             if (result.ok) return result.value;
             lastStatus = result.status;
+            // If Vertex AI API is disabled (403) and an AI Studio key exists, retry on AI Studio.
+            if (auth.kind === "vertex" && result.status === 403 && apiKey) {
+              vertexToken = null;
+              const fallbackRes = await attemptGeminiOnce(
+                model,
+                { kind: "apiKey", key: apiKey },
+                options,
+                controller.signal,
+              );
+              if (fallbackRes.ok) return fallbackRes.value;
+              lastStatus = fallbackRes.status;
+              if (fallbackRes.abortChain) throwForGeminiHttpStatus(fallbackRes.status);
+              if (fallbackRes.rotateModel) break;
+              continue;
+            }
+            if (result.abortChain) {
+              throwForGeminiHttpStatus(result.status);
+            }
             if (result.rotateModel) break;
             if (attempt >= maxAttempts) break;
             const delay =

@@ -129,3 +129,29 @@ export function collectNovelCategories(
 
   return { income, expense };
 }
+
+function pushUniqueName(list: string[], seen: Set<string>, name: unknown): void {
+  const trimmed = String(name ?? "").trim();
+  if (!trimmed) return;
+  const key = trimmed.toLowerCase();
+  if (seen.has(key)) return;
+  seen.add(key);
+  list.push(trimmed);
+}
+
+/** Merge discovered category buckets, de-duplicating by case-insensitive name. */
+export function mergeDiscoveredCategories(
+  ...buckets: Array<Partial<CategoryBuckets> | undefined>
+): CategoryBuckets {
+  const income: string[] = [];
+  const expense: string[] = [];
+  const seenIncome = new Set<string>();
+  const seenExpense = new Set<string>();
+
+  for (const bucket of buckets) {
+    for (const name of bucket?.income ?? []) pushUniqueName(income, seenIncome, name);
+    for (const name of bucket?.expense ?? []) pushUniqueName(expense, seenExpense, name);
+  }
+
+  return { income, expense };
+}

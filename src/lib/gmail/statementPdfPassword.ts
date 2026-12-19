@@ -13,15 +13,20 @@
 
 import { BANK_PASSWORD_HINT_DEFAULTS, GMAIL_DEFAULTS, PDF_PASSWORD_HINT_PATTERNS } from "@constants";
 
+import { extractCardIdentity } from "@utils/cardIdentity";
+
+import { isPdfPasswordError, isPdfPasswordException } from "@/lib/statement/pdfPasswordError";
+
 const PRIMARY_ENV = "GMAIL_STATEMENT_PDF_PASSWORD";
 const LIST_ENV = "GMAIL_STATEMENT_PDF_PASSWORDS";
 const HOLDER_NAME_ENV = "GMAIL_STATEMENT_HOLDER_NAME";
 const HOLDER_DOB_ENV = "GMAIL_STATEMENT_HOLDER_DOB";
 const HOLDER_PAN_ENV = "GMAIL_STATEMENT_HOLDER_PAN";
+const HOLDER_CARD_LAST4_ENV = "GMAIL_STATEMENT_CARD_LAST4";
 
 /** Default holder used when env is unset (local Gmail unlock retries). */
 export const DEFAULT_STATEMENT_HOLDER = {
-  fullName: "Farukh Farooq",
+  fullName: "Farukh",
   dobIso: "1995-02-27",
 } as const;
 
@@ -35,6 +40,8 @@ export type StatementPdfPasswordRuleId =
   | "name4_dob_alpha"
   | "initials_dob_ddmm"
   | "dob_ddmmyyyy"
+  | "dob_ddmmyyyy_card_last4"
+  | "name4_card_last4"
   | "dob_ddmmyy"
   | "dob_ddmm"
   | "dob_yyyymmdd"
@@ -71,6 +78,27 @@ export const BANK_KNOWN_PASSWORD_APPROACHES_SEED: Record<string, BankKnownPasswo
       nameCase: "lower",
     },
   ],
+  Axis: [
+    {
+      patternId: "name_plus_dob_ddmm",
+      preferredRuleId: "name4_dob_ddmm",
+      nameCase: "upper",
+    },
+  ],
+  IDFC: [
+    {
+      patternId: "dob_ddmm",
+      preferredRuleId: "dob_ddmm",
+      nameCase: "lower",
+    },
+  ],
+  SBI: [
+    {
+      patternId: "dob_ddmmyyyy_card_last4",
+      preferredRuleId: "dob_ddmmyyyy_card_last4",
+      nameCase: "lower",
+    },
+  ],
 };
 
 /** @deprecated Use lookupKnownBankApproaches — kept as alias of merged map for callers. */
@@ -94,6 +122,8 @@ export interface StatementHolderProfile {
   monthShort: string;
   /** Optional PAN for pan_* rules */
   pan?: string;
+  /** Optional card last-4 digits (from GMAIL_STATEMENT_CARD_LAST4 or email) for card_last4 rules */
+  cardLast4s?: string[];
 }
 
 export interface DerivedPdfPasswordCandidate {
@@ -112,6 +142,8 @@ export interface DeriveStatementPdfPasswordInput {
   passwordHint?: string | null;
   bankLabel?: string | null;
   filename?: string | null;
+  /** Optional explicit card last-4 digits for this statement. */
+  cardLast4?: string | null;
   /** When true, skip broad cross-bank fallbacks (prefer email-detected rules only). */
   emailSpecificOnly?: boolean;
 }
@@ -205,6 +237,10 @@ export function loadStatementHolderProfile(): StatementHolderProfile | null {
   const firstName = parts[0] || fullName;
   const lastName = parts.length > 1 ? parts[parts.length - 1]! : "";
   const pan = process.env[HOLDER_PAN_ENV]?.trim() || undefined;
+  const cardLast4s = (process.env[HOLDER_CARD_LAST4_ENV] || "")
+    .split(",")
+    .map((v) => v.replace(/\D/g, "").slice(-4))
+    .filter((v) => v.length === 4);
 
   return {
     fullName,
@@ -212,6 +248,7 @@ export function loadStatementHolderProfile(): StatementHolderProfile | null {
     lastName,
     ...dob,
     ...(pan ? { pan } : {}),
+    ...(cardLast4s.length ? { cardLast4s } : {}),
   };
 }
 
@@ -279,12 +316,30 @@ BANK_KNOWN_PASSWORD_APPROACHES = mergeBankApproaches(
   loadPersistedBankApproaches(),
 );
 
+function splitEnvPasswords(...rawValues: Array<string | undefined>): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of rawValues) {
+    const cleaned = (raw || "").trim().replace(/^["']|["']$/g, "");
+    if (!cleaned) continue;
+    for (const part of cleaned.split(",")) {
+      const password = part.trim().replace(/^["']|["']$/g, "");
+      if (!password || seen.has(password)) continue;
+      seen.add(password);
+      out.push(password);
+    }
+  }
+  return out;
+}
+
 function normalizeBankKey(bankLabel?: string | null): string | null {
   const label = (bankLabel || "").trim();
   if (!label) return null;
+  const lower = label.toLowerCase();
+  // "Indus", "Indus Bank", and "IndusInd" all share the same statement PDF rule.
+  if (lower.includes("indus")) return "IndusInd";
   // Exact chip match first (e.g. "IndusInd"), then substring for variants.
   if (BANK_KNOWN_PASSWORD_APPROACHES[label]) return label;
-  const lower = label.toLowerCase();
   for (const key of Object.keys(BANK_KNOWN_PASSWORD_APPROACHES)) {
     if (lower.includes(key.toLowerCase())) return key;
   }
@@ -313,6 +368,23 @@ function candidateFromKnownApproach(
         sourcePatternId: approach.patternId,
       },
     ];
+  }
+  if (approach.preferredRuleId === "dob_ddmm") {
+    return [
+      {
+        password: ddmm,
+        ruleId: "dob_ddmm",
+        sourcePatternId: approach.patternId,
+      },
+    ];
+  }
+  if (approach.preferredRuleId === "dob_ddmmyyyy_card_last4") {
+    const last4s = profile.cardLast4s ?? [];
+    return last4s.map((last4) => ({
+      password: `${profile.day}${profile.month}${profile.year}${last4}`,
+      ruleId: "dob_ddmmyyyy_card_last4",
+      sourcePatternId: approach.patternId,
+    }));
   }
   if (approach.preferredRuleId === "dob_ddmmyyyy") {
     return [
@@ -359,16 +431,16 @@ function bankDefaultPatternIds(bankLabel?: string | null): string[] {
   // Known successful pattern ids first (may be multiple).
   const knownIds = lookupKnownBankApproaches(label).map((a) => a.patternId);
 
-  const entry = BANK_PASSWORD_HINT_DEFAULTS[label];
+  const entry = BANK_PASSWORD_HINT_DEFAULTS[normalizeBankKey(label) || label];
   let defaults: string[] = [];
   if (!entry) {
     const lower = label.toLowerCase();
-    if (lower.includes("indusind")) defaults = ["name_plus_dob_ddmm"];
+    if (lower.includes("indus")) defaults = ["name_plus_dob_ddmm"];
     else if (lower.includes("icici")) defaults = ["name_plus_dob_ddmm"];
-    else if (lower.includes("idfc")) defaults = ["dob_ddmmyyyy", "dob_generic"];
-    else if (lower.includes("sbi")) defaults = ["dob_ddmmyyyy", "dob_generic", "name_plus_dob_ddmm"];
+    else if (lower.includes("idfc")) defaults = ["dob_ddmm", "dob_ddmmyyyy", "dob_generic"];
+    else if (lower.includes("sbi")) defaults = ["dob_ddmmyyyy_card_last4", "dob_ddmmyyyy", "dob_generic", "name_plus_dob_ddmm"];
     else if (lower.includes("hdfc")) defaults = ["dob_ddmmyyyy", "dob_generic"];
-    else if (lower.includes("axis")) defaults = ["dob_ddmmyyyy", "name_plus_dob_ddmm"];
+    else if (lower.includes("axis")) defaults = ["name_plus_dob_ddmm", "dob_ddmmyyyy"];
     else if (lower.includes("kotak")) defaults = ["name_plus_dob_ddmm", "dob_ddmmyyyy"];
   } else if (/name/i.test(entry.hint) && /ddmm/i.test(entry.hint)) {
     defaults = ["name_plus_dob_ddmm"];
@@ -431,6 +503,11 @@ export async function rememberBankPasswordApproach(input: {
   current[bank] = [approach, ...existing];
   BANK_KNOWN_PASSWORD_APPROACHES = current;
 
+  // Never mutate source-controlled JSON during automated test runs.
+  if (process.env.VITEST === "true" || process.env.NODE_ENV === "test") {
+    return;
+  }
+
   try {
     const { writeFile } = await import("node:fs/promises");
     const { join } = await import("node:path");
@@ -465,8 +542,10 @@ function candidatesForPattern(
   const yyyymmdd = `${year}${month}${day}`;
   const dashed = `${day}-${month}-${year}`;
   const slashed = `${day}/${month}/${year}`;
+  const dotted = `${day}.${month}.${year}`;
   const alpha = `${day}${monthShort}${year}`; // 27Feb1995
   const alphaUpper = `${day}${monthShort.toUpperCase()}${year}`; // 27FEB1995
+  const alphaLower = `${day}${monthShort.toLowerCase()}${year}`; // 27feb1995
 
   const withSource = (
     password: string,
@@ -481,29 +560,51 @@ function candidatesForPattern(
     case "name_plus_dob_ddmm": {
       // IndusInd / Kotak often require lowercase name letters + DDMM (e.g. faru2702).
       const name4Lower = name4.toLowerCase();
+      const name4Title = name4 ? `${name4[0]}${name4.slice(1).toLowerCase()}` : "";
       const name5Lower = name5.toLowerCase();
+      const firstClean = lettersOnly(profile.firstName);
       const last4 = lettersOnly(profile.lastName).slice(0, 4).toUpperCase();
       return uniqueCandidates([
         withSource(`${name4Lower}${ddmm}`, "name4_dob_ddmm"),
         withSource(`${name4}${ddmm}`, "name4_dob_ddmm"),
+        withSource(`${name4Title}${ddmm}`, "name4_dob_ddmm"),
         withSource(`${name5Lower}${ddmm}`, "name5_dob_ddmm"),
         withSource(`${name5}${ddmm}`, "name5_dob_ddmm"),
         withSource(`${name4Lower}${ddmmyy}`, "name4_dob_ddmmyy"),
         withSource(`${name4}${ddmmyy}`, "name4_dob_ddmmyy"),
         withSource(`${name4Lower}${ddmmyyyy}`, "name4_dob_ddmmyyyy"),
         withSource(`${name4}${ddmmyyyy}`, "name4_dob_ddmmyyyy"),
+        withSource(`${name4Lower}${year}`, "name4_dob_ddmmyyyy"),
+        withSource(`${name4}${year}`, "name4_dob_ddmmyyyy"),
         withSource(`${name4Lower}${alpha}`, "name4_dob_alpha"),
         withSource(`${name4}${alpha}`, "name4_dob_alpha"),
+        withSource(`${name4Lower}${alphaUpper}`, "name4_dob_alpha"),
+        withSource(`${name4}${alphaUpper}`, "name4_dob_alpha"),
+        withSource(`${name4Lower}${alphaLower}`, "name4_dob_alpha"),
+        withSource(`${ddmm}${name4Lower}`, "name4_dob_ddmm"),
+        withSource(`${ddmm}${name4}`, "name4_dob_ddmm"),
+        ...(firstClean.length > 4
+          ? [
+            withSource(`${firstClean.toLowerCase()}${ddmm}`, "name5_dob_ddmm"),
+            withSource(`${firstClean.toUpperCase()}${ddmm}`, "name5_dob_ddmm"),
+          ]
+          : []),
         ...(last4
           ? [
-              withSource(`${last4.toLowerCase()}${ddmm}`, "name4_dob_ddmm"),
-              withSource(`${last4}${ddmm}`, "name4_dob_ddmm"),
-            ]
+            withSource(`${last4.toLowerCase()}${ddmm}`, "name4_dob_ddmm"),
+            withSource(`${last4}${ddmm}`, "name4_dob_ddmm"),
+          ]
           : []),
         withSource(`${init.toLowerCase()}${ddmm}`, "initials_dob_ddmm"),
         withSource(`${init}${ddmm}`, "initials_dob_ddmm"),
       ]);
     }
+    case "dob_ddmm":
+      return uniqueCandidates([
+        withSource(ddmm, "dob_ddmm"),
+        withSource(ddmmyyyy, "dob_ddmmyyyy"),
+        withSource(ddmmyy, "dob_ddmmyy"),
+      ]);
     case "dob_ddmmyyyy":
       return uniqueCandidates([
         withSource(ddmmyyyy, "dob_ddmmyyyy"),
@@ -525,9 +626,13 @@ function candidatesForPattern(
         withSource(yyyymmdd, "dob_yyyymmdd"),
         withSource(dashed, "dob_dashed"),
         withSource(slashed, "dob_slashed"),
+        withSource(dotted, "dob_dashed"),
         withSource(alpha, "dob_alpha"),
         withSource(alphaUpper, "dob_alpha"),
+        withSource(alphaLower, "dob_alpha"),
         withSource(`${day}${monthShort}${yearShort}`, "dob_alpha"),
+        withSource(`${day}${monthShort.toUpperCase()}${yearShort}`, "dob_alpha"),
+        withSource(`${day}${monthShort.toLowerCase()}${yearShort}`, "dob_alpha"),
       ]);
     case "pan_plus_dob":
     case "pan_first":
@@ -537,8 +642,31 @@ function candidatesForPattern(
         withSource(`${profile.pan.slice(0, 5).toUpperCase()}`, "pan_prefix"),
         withSource(`${profile.pan.slice(0, 4).toUpperCase()}${ddmmyyyy}`, "pan_prefix"),
       ]);
-    // Patterns we cannot derive without card/mobile/account numbers — skip.
-    case "card_last4":
+    case "dob_ddmmyyyy_card_last4": {
+      const last4s = profile.cardLast4s ?? [];
+      if (!last4s.length) return [];
+      return uniqueCandidates(
+        last4s.flatMap((last4) => [
+          withSource(`${ddmmyyyy}${last4}`, "dob_ddmmyyyy_card_last4"),
+          withSource(`${ddmm}${last4}`, "dob_ddmmyyyy_card_last4"),
+          withSource(`${name4}${last4}`, "name4_card_last4"),
+          withSource(`${name4.toLowerCase()}${last4}`, "name4_card_last4"),
+        ]),
+      );
+    }
+    case "card_last4": {
+      const last4s = profile.cardLast4s ?? [];
+      if (!last4s.length) return [];
+      return uniqueCandidates(
+        last4s.flatMap((last4) => [
+          withSource(`${ddmmyyyy}${last4}`, "dob_ddmmyyyy_card_last4"),
+          withSource(`${name4}${last4}`, "name4_card_last4"),
+          withSource(`${name4.toLowerCase()}${last4}`, "name4_card_last4"),
+          withSource(last4, "dob_ddmmyyyy_card_last4"),
+        ]),
+      );
+    }
+    // Patterns we cannot derive without mobile/account/customer numbers — skip.
     case "mobile_last":
     case "account_last":
     case "customer_id":
@@ -569,22 +697,38 @@ export function deriveStatementPdfPasswordCandidates(
   const request = input?.requestPassword?.trim();
   if (request) out.push({ password: request, ruleId: "request" });
 
-  const fromList = (process.env[LIST_ENV] || "")
-    .split(",")
-    .map((p) => p.trim())
-    .filter(Boolean);
-  const fromPrimary = process.env[PRIMARY_ENV]?.trim();
-  for (const password of [fromPrimary, ...fromList]) {
-    if (password) out.push({ password, ruleId: "env" });
+  const envPasswords = splitEnvPasswords(process.env[PRIMARY_ENV], process.env[LIST_ENV]);
+
+  const baseProfile = loadStatementHolderProfile();
+  if (!baseProfile) {
+    for (const password of envPasswords) {
+      out.push({ password, ruleId: "env" });
+    }
+    return uniqueCandidates(out);
   }
 
-  const profile = loadStatementHolderProfile();
-  if (!profile) return uniqueCandidates(out);
+  const corpus = buildEmailCorpus(input);
+  const detectedCard = extractCardIdentity(
+    input?.cardLast4,
+    input?.subject,
+    input?.filename,
+    input?.snippet,
+    input?.bodyText,
+  );
+  const extraLast4s = [input?.cardLast4, detectedCard.cardLast4]
+    .map((v) => (v || "").replace(/\D/g, "").slice(-4))
+    .filter((v) => v.length === 4);
+  const mergedLast4s = Array.from(new Set([...extraLast4s, ...(baseProfile.cardLast4s ?? [])]));
+  const profile: StatementHolderProfile =
+    mergedLast4s.length > 0 ? { ...baseProfile, cardLast4s: mergedLast4s } : baseProfile;
 
   // Remembered bank approaches first (e.g. IndusInd → lowercase name4+DDMM).
   out.push(...candidatesForKnownBankApproaches(input?.bankLabel, profile));
 
-  const corpus = buildEmailCorpus(input);
+  for (const password of envPasswords) {
+    out.push({ password, ruleId: "env" });
+  }
+
   const emailPatternIds = detectPasswordPatternIdsFromEmail(corpus);
   const bankPatternIds = bankDefaultPatternIds(input?.bankLabel);
   const knownPatternIds = lookupKnownBankApproaches(input?.bankLabel).map((a) => a.patternId);
@@ -645,3 +789,126 @@ export const STATEMENT_PDF_PASSWORD_ENV = {
   HOLDER_DOB: HOLDER_DOB_ENV,
   HOLDER_PAN: HOLDER_PAN_ENV,
 } as const;
+
+type BankUnlockSession = {
+  successPassword?: string;
+  failedPasswords: Set<string>;
+};
+
+/** In-memory per-bank unlock cache for this server process (not persisted). */
+const BANK_UNLOCK_SESSION = new Map<string, BankUnlockSession>();
+
+export function canonicalStatementBankKey(bankLabel?: string | null): string {
+  return (normalizeBankKey(bankLabel) || "unknown").toLowerCase();
+}
+
+function sessionForBank(bankLabel?: string | null): BankUnlockSession {
+  const key = canonicalStatementBankKey(bankLabel);
+  const existing = BANK_UNLOCK_SESSION.get(key);
+  if (existing) return existing;
+  const created: BankUnlockSession = { failedPasswords: new Set() };
+  BANK_UNLOCK_SESSION.set(key, created);
+  return created;
+}
+
+export function rememberBankUnlockSuccess(bankLabel: string | null | undefined, password: string): void {
+  const needle = password.trim();
+  if (!needle) return;
+  const session = sessionForBank(bankLabel);
+  session.successPassword = needle;
+  session.failedPasswords.delete(needle);
+}
+
+export function rememberBankUnlockFailure(bankLabel: string | null | undefined, password: string): void {
+  const needle = password.trim();
+  if (!needle) return;
+  const session = sessionForBank(bankLabel);
+  if (session.successPassword === needle) session.successPassword = undefined;
+  session.failedPasswords.add(needle);
+}
+
+/**
+ * Keep the derived order for the first PDF of a bank.
+ * Later PDFs try the cached working password first. Passwords that failed on an
+ * earlier PDF stay in the list (tried last) so a blank-password unlock still
+ * cycles every bank and generic combination.
+ */
+export function orderPasswordCandidatesForBank(
+  bankLabel: string | null | undefined,
+  candidates: DerivedPdfPasswordCandidate[],
+): DerivedPdfPasswordCandidate[] {
+  const session = sessionForBank(bankLabel);
+  const preferred = candidates.filter((candidate) => {
+    if (candidate.ruleId === "request") return true;
+    return !session.failedPasswords.has(candidate.password);
+  });
+  const deferred = candidates.filter((candidate) => {
+    if (candidate.ruleId === "request") return false;
+    return session.failedPasswords.has(candidate.password);
+  });
+  const remaining = [...preferred, ...deferred];
+
+  const cached = session.successPassword;
+  if (!cached) return remaining;
+
+  const hit = remaining.find((candidate) => candidate.password === cached);
+  if (!hit) {
+    return [{ password: cached, ruleId: "unknown" }, ...remaining];
+  }
+  return [hit, ...remaining.filter((candidate) => candidate.password !== cached)];
+}
+
+export function isRetryablePdfPasswordFailure(err: unknown): boolean {
+  return isPdfPasswordError(err) || isPdfPasswordException(err);
+}
+
+export type TryPdfPasswordResult<T> =
+  | { ok: true; value: T; candidate?: DerivedPdfPasswordCandidate }
+  | { ok: false; lastError: unknown };
+
+/**
+ * Try candidates one by one. Stop at the first success.
+ * Password failures continue; any other error is rethrown.
+ */
+export async function tryPdfPasswordCandidates<T>(input: {
+  bankLabel?: string | null;
+  candidates: DerivedPdfPasswordCandidate[];
+  tryUnlock: (password: string | undefined, candidate?: DerivedPdfPasswordCandidate) => Promise<T>;
+  tryUnencryptedFirst?: boolean;
+  onAttempt?: (info: { attempt: number; total: number }) => void;
+}): Promise<TryPdfPasswordResult<T>> {
+  const ordered = orderPasswordCandidatesForBank(input.bankLabel, input.candidates);
+  const attempts: Array<{ password?: string; candidate?: DerivedPdfPasswordCandidate }> = [];
+  if (input.tryUnencryptedFirst !== false) {
+    attempts.push({ password: undefined });
+  }
+  for (const candidate of ordered) {
+    attempts.push({ password: candidate.password, candidate });
+  }
+
+  let lastError: unknown;
+  for (let i = 0; i < attempts.length; i += 1) {
+    const attempt = attempts[i]!;
+    input.onAttempt?.({ attempt: i + 1, total: attempts.length });
+    try {
+      const value = await input.tryUnlock(attempt.password, attempt.candidate);
+      if (attempt.password) {
+        rememberBankUnlockSuccess(input.bankLabel, attempt.password);
+      }
+      return { ok: true, value, candidate: attempt.candidate };
+    } catch (err) {
+      if (!isRetryablePdfPasswordFailure(err)) throw err;
+      lastError = err;
+      if (attempt.password) {
+        rememberBankUnlockFailure(input.bankLabel, attempt.password);
+      }
+    }
+  }
+
+  return { ok: false, lastError };
+}
+
+/** Test helper — clear per-bank session cache. */
+export function __resetBankUnlockSessionForTests(): void {
+  BANK_UNLOCK_SESSION.clear();
+}

@@ -16,11 +16,18 @@ export async function GET(request: Request) {
     const { userId } = await requireOwnedUserId(request, searchParams.get("userId"));
 
     const status = await getGmailStatus(userId);
-    return NextResponse.json({
-      ...status,
-      isConfigured: isGoogleOAuthConfigured(),
-      hasDefaultPdfPassword: hasConfiguredStatementPdfPassword(),
-    });
+    return NextResponse.json(
+      {
+        ...status,
+        isConfigured: isGoogleOAuthConfigured(),
+        hasDefaultPdfPassword: hasConfiguredStatementPdfPassword(),
+      },
+      {
+        headers: {
+          "Cache-Control": "no-store",
+        },
+      },
+    );
   } catch (err) {
     if (err instanceof UserAuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

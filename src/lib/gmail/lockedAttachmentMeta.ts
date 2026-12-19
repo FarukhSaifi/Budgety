@@ -68,7 +68,12 @@ export function detectBankLabel(input: {
 
   if (haystack) {
     for (const bank of INDIAN_BANK_PATTERNS) {
-      const tokens = [bank.shortLabel, bank.bank, ...bank.domains.map((d) => d.split(".")[0])];
+      const tokens = [
+        bank.shortLabel,
+        bank.bank,
+        ...(bank.aliases ?? []),
+        ...bank.domains.map((d) => d.split(".")[0]),
+      ];
       for (const token of tokens) {
         const t = token.toLowerCase().trim();
         if (t.length < GMAIL_DEFAULTS.BANK_LABEL_MIN_TOKEN_LENGTH) continue;
@@ -134,8 +139,9 @@ export function buildLockedAttachmentMeta(
 ): Pick<GmailLockedAttachment, "bankLabel" | "passwordHint" | "subject" | "from"> {
   const subject = msg.subject?.trim() || undefined;
   const from = msg.from?.trim() || undefined;
-  const bankLabel =
-    detectBankLabel({ from, subject, filename }) || GMAIL_UI_TEXT.IMPORT_GMAIL_BANK_LABEL_FALLBACK;
+  const bankLabel = canonicalBankLabel(
+    detectBankLabel({ from, subject, filename }) || GMAIL_UI_TEXT.IMPORT_GMAIL_BANK_LABEL_FALLBACK,
+  );
   const passwordHint =
     inferPasswordHint({
       subject,
@@ -156,8 +162,12 @@ export function buildLockedAttachmentMeta(
  * Ensure every locked queue item has a bank chip label and password-format hint.
  * Older sessionStorage entries often lack these fields after schema upgrades.
  */
+function canonicalBankLabel(bankLabel: string): string {
+  return /indus/i.test(bankLabel) ? "IndusInd" : bankLabel;
+}
+
 function bankDefaultPasswordHint(bankLabel: string): string | undefined {
-  const entry = BANK_PASSWORD_HINT_DEFAULTS[bankLabel];
+  const entry = BANK_PASSWORD_HINT_DEFAULTS[canonicalBankLabel(bankLabel)];
   if (!entry) return undefined;
   return GMAIL_UI_TEXT.IMPORT_GMAIL_PASSWORD_HINT_WITH_EXAMPLE.replace("{hint}", entry.hint).replace(
     "{example}",
@@ -166,14 +176,15 @@ function bankDefaultPasswordHint(bankLabel: string): string | undefined {
 }
 
 export function backfillLockedAttachmentMeta(item: GmailLockedAttachment): GmailLockedAttachment {
-  const bankLabel =
+  const bankLabel = canonicalBankLabel(
     item.bankLabel ||
-    detectBankLabel({
-      from: item.from,
-      subject: item.subject,
-      filename: item.filename,
-    }) ||
-    GMAIL_UI_TEXT.IMPORT_GMAIL_BANK_LABEL_FALLBACK;
+      detectBankLabel({
+        from: item.from,
+        subject: item.subject,
+        filename: item.filename,
+      }) ||
+      GMAIL_UI_TEXT.IMPORT_GMAIL_BANK_LABEL_FALLBACK,
+  );
 
   const isGenericHint =
     !item.passwordHint || item.passwordHint === GMAIL_UI_TEXT.IMPORT_GMAIL_PASSWORD_HINT_FALLBACK;

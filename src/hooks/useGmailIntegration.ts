@@ -15,6 +15,7 @@ import { safeParseJsonResponse } from "@utils/safeApiJson";
 import { showError, showInfo, showSuccess, showWarning } from "@utils/toast";
 import { gmailOAuthNotConfiguredUserMessage } from "@utils/userFacingMessage";
 
+import { streamApiHeaders } from "@/lib/api/sse";
 import { authedFetch } from "@/lib/authedApiClient";
 import type { ParsedStatementTransaction } from "@/lib/statement/types";
 
@@ -60,6 +61,7 @@ export function useGmailIntegration(userId: string = GMAIL_DEFAULTS.DEFAULT_USER
         setLoading(true);
         const res = await authedFetch(`/api/gmail/status?userId=${encodeURIComponent(userId)}`, {
           signal,
+          cache: "no-store",
         });
         if (signal?.aborted) return;
         const { ok, data } = await safeParseJsonResponse<GmailConnectionStatus & { isConfigured: boolean }>(res);
@@ -102,230 +104,231 @@ export function useGmailIntegration(userId: string = GMAIL_DEFAULTS.DEFAULT_USER
         window.history.replaceState({}, document.title, window.location.pathname);
         notifyGmailStatusChanged({ userId, justConnected: true, connected: true });
       } else if (gmailError) {
-        showError(
-          GMAIL_UI_TEXT.CONNECTION_FAILED_TOAST.replace("{error}", decodeURIComponent(gmailError)),
-        );
-        window.history.replaceState({}, document.title, window.location.pathname);
-      }
-
-      const onStatusChanged = (event: Event) => {
-        const detail = (event as CustomEvent<{ userId?: string; justConnected?: boolean; connected?: boolean }>)
-          .detail;
-        if (detail?.userId && detail.userId !== userId) return;
-        if (detail?.justConnected) setJustConnected(true);
-        if (detail?.connected === false) {
-          setStatus({ connected: false });
-          setSyncSummary(null);
-          return;
+          showError(
+            GMAIL_UI_TEXT.CONNECTION_FAILED_TOAST.replace("{error}", decodeURIComponent(gmailError)),
+          );
+          window.history.replaceState({}, document.title, window.location.pathname);
         }
-        void fetchStatus(controller.signal);
-      };
 
-      window.addEventListener(GMAIL_DEFAULTS.STATUS_CHANGED_EVENT, onStatusChanged);
-      return () => {
-        controller.abort();
-        window.removeEventListener(GMAIL_DEFAULTS.STATUS_CHANGED_EVENT, onStatusChanged);
-      };
-    }
+        const onStatusChanged = (event: Event) => {
+          const detail = (event as CustomEvent<{ userId?: string; justConnected?: boolean; connected?: boolean }>)
+            .detail;
+          if (detail?.userId && detail.userId !== userId) return;
+          if (detail?.justConnected) setJustConnected(true);
+          if (detail?.connected === false) {
+            setStatus({ connected: false });
+            setSyncSummary(null);
+            return;
+          }
+          void fetchStatus(controller.signal);
+        };
 
-    return () => controller.abort();
-  }, [fetchStatus, userId]);
-
-  const connectGmail = useCallback(async () => {
-    try {
-      const res = await authedFetch(`/api/auth/gmail/url?userId=${encodeURIComponent(userId)}`);
-      const { ok, data, error } = await safeParseJsonResponse<{ url?: string; error?: string }>(
-        res,
-        GMAIL_ERROR_MESSAGES.OAUTH_NOT_CONFIGURED,
-      );
-
-      if (!ok || !data?.url) {
-        showError(error || data?.error || gmailOAuthNotConfiguredUserMessage());
-        return;
+        window.addEventListener(GMAIL_DEFAULTS.STATUS_CHANGED_EVENT, onStatusChanged);
+        return () => {
+          controller.abort();
+          window.removeEventListener(GMAIL_DEFAULTS.STATUS_CHANGED_EVENT, onStatusChanged);
+        };
       }
 
-      // Defense in depth: only navigate to Google's OAuth consent endpoint.
-      const authPrefix = `${GMAIL_ENDPOINTS.AUTH}?`;
-      if (!data.url.startsWith(authPrefix)) {
-        showError(gmailOAuthNotConfiguredUserMessage());
-        return;
-      }
+      return () => controller.abort();
+}, [fetchStatus, userId]);
 
-      window.location.href = data.url;
-    } catch (err) {
-      showError(err instanceof Error ? err.message : gmailOAuthNotConfiguredUserMessage());
+const connectGmail = useCallback(async () => {
+  try {
+    const res = await authedFetch(`/api/auth/gmail/url?userId=${encodeURIComponent(userId)}`);
+    const { ok, data, error } = await safeParseJsonResponse<{ url?: string; error?: string }>(
+      res,
+      GMAIL_ERROR_MESSAGES.OAUTH_NOT_CONFIGURED,
+    );
+
+    if (!ok || !data?.url) {
+      showError(error || data?.error || gmailOAuthNotConfiguredUserMessage());
+      return;
     }
-  }, [userId]);
 
-  const disconnectGmail = useCallback(async () => {
-    setDisconnecting(true);
+    // Defense in depth: only navigate to Google's OAuth consent endpoint.
+    const authPrefix = `${GMAIL_ENDPOINTS.AUTH}?`;
+    if (!data.url.startsWith(authPrefix)) {
+      showError(gmailOAuthNotConfiguredUserMessage());
+      return;
+    }
+
+    window.location.href = data.url;
+  } catch (err) {
+    showError(err instanceof Error ? err.message : gmailOAuthNotConfiguredUserMessage());
+  }
+}, [userId]);
+
+const disconnectGmail = useCallback(async () => {
+  setDisconnecting(true);
+  try {
+    const res = await authedFetch("/api/gmail/disconnect", {
+      method: "POST",
+      body: JSON.stringify({ userId }),
+    });
+    const { ok, error } = await safeParseJsonResponse(res, GMAIL_ERROR_MESSAGES.DISCONNECT_FAILED);
+    if (ok) {
+      setStatus({ connected: false });
+      setSyncSummary(null);
+      setJustConnected(false);
+      notifyGmailStatusChanged({ userId, connected: false });
+      showInfo(GMAIL_UI_TEXT.DISCONNECTED_TOAST);
+    } else {
+      showError(error || GMAIL_ERROR_MESSAGES.DISCONNECT_FAILED);
+    }
+  } catch {
+    showError(GMAIL_ERROR_MESSAGES.DISCONNECT_FAILED);
+  } finally {
+    setDisconnecting(false);
+  }
+}, [userId]);
+
+const updateAutoSync = useCallback(
+  async (autoSyncEnabled: boolean, autoSyncIntervalHours?: number) => {
     try {
-      const res = await authedFetch("/api/gmail/disconnect", {
+      const res = await authedFetch("/api/gmail/settings", {
         method: "POST",
-        body: JSON.stringify({ userId }),
+        body: JSON.stringify({
+          userId,
+          autoSyncEnabled,
+          autoSyncIntervalHours,
+        }),
       });
-      const { ok, error } = await safeParseJsonResponse(res, GMAIL_ERROR_MESSAGES.DISCONNECT_FAILED);
+      const { ok, error } = await safeParseJsonResponse(
+        res,
+        GMAIL_ERROR_MESSAGES.SETTINGS_UPDATE_FAILED,
+      );
       if (ok) {
-        setStatus({ connected: false });
-        setSyncSummary(null);
-        setJustConnected(false);
-        notifyGmailStatusChanged({ userId, connected: false });
-        showInfo(GMAIL_UI_TEXT.DISCONNECTED_TOAST);
+        setStatus((prev) => ({
+          ...prev,
+          autoSyncEnabled,
+          autoSyncIntervalHours: autoSyncIntervalHours ?? prev.autoSyncIntervalHours,
+        }));
+        if (autoSyncEnabled && typeof window !== "undefined") {
+          try {
+            sessionStorage.removeItem(`${GMAIL_DEFAULTS.SESSION_SYNC_KEY_PREFIX}${userId}`);
+          } catch {
+            // Ignore storage access errors.
+          }
+        }
+        notifyGmailStatusChanged({ userId, connected: true });
+        showSuccess(
+          autoSyncEnabled ? GMAIL_UI_TEXT.AUTO_SYNC_ENABLED_TOAST : GMAIL_UI_TEXT.AUTO_SYNC_DISABLED_TOAST,
+        );
       } else {
-        showError(error || GMAIL_ERROR_MESSAGES.DISCONNECT_FAILED);
+        showError(error || GMAIL_ERROR_MESSAGES.SETTINGS_UPDATE_FAILED);
       }
     } catch {
-      showError(GMAIL_ERROR_MESSAGES.DISCONNECT_FAILED);
-    } finally {
-      setDisconnecting(false);
+      showError(GMAIL_ERROR_MESSAGES.SETTINGS_UPDATE_FAILED);
     }
-  }, [userId]);
+  },
+  [userId],
+);
 
-  const updateAutoSync = useCallback(
-    async (autoSyncEnabled: boolean, autoSyncIntervalHours?: number) => {
-      try {
-        const res = await authedFetch("/api/gmail/settings", {
-          method: "POST",
-          body: JSON.stringify({
-            userId,
-            autoSyncEnabled,
-            autoSyncIntervalHours,
-          }),
-        });
-        const { ok, error } = await safeParseJsonResponse(
-          res,
-          GMAIL_ERROR_MESSAGES.SETTINGS_UPDATE_FAILED,
-        );
-        if (ok) {
-          setStatus((prev) => ({
-            ...prev,
-            autoSyncEnabled,
-            autoSyncIntervalHours: autoSyncIntervalHours ?? prev.autoSyncIntervalHours,
-          }));
-          if (autoSyncEnabled && typeof window !== "undefined") {
-            try {
-              sessionStorage.removeItem(`${GMAIL_DEFAULTS.SESSION_SYNC_KEY_PREFIX}${userId}`);
-            } catch {
-              // Ignore storage access errors.
-            }
-          }
-          notifyGmailStatusChanged({ userId, connected: true });
-          showSuccess(
-            autoSyncEnabled ? GMAIL_UI_TEXT.AUTO_SYNC_ENABLED_TOAST : GMAIL_UI_TEXT.AUTO_SYNC_DISABLED_TOAST,
-          );
-        } else {
-          showError(error || GMAIL_ERROR_MESSAGES.SETTINGS_UPDATE_FAILED);
-        }
-      } catch {
-        showError(GMAIL_ERROR_MESSAGES.SETTINGS_UPDATE_FAILED);
+const syncGmail = useCallback(
+  async (
+    options: GmailSyncOptions & { existingTransactions?: DuplicateCheckable[] },
+    onSuccess?: (transactions: ParsedStatementTransaction[], meta: GmailSyncResponse["meta"]) => void,
+    silent = false,
+  ) => {
+    setSyncing(true);
+    setSyncSummary(null);
+
+    try {
+      const existing = options.existingTransactions
+        ? toDuplicateCheckPayload(options.existingTransactions)
+        : [];
+
+      const res = await authedFetch("/api/gmail/sync", {
+        method: "POST",
+        headers: streamApiHeaders(),
+        body: JSON.stringify({
+          userId,
+          daysBack: options.daysBack ?? GMAIL_DEFAULTS.DAYS_BACK,
+          startDate: options.startDate?.trim() || undefined,
+          endDate: options.endDate?.trim() || undefined,
+          pdfPassword: options.pdfPassword?.trim() || undefined,
+          includeAlerts: options.includeAlerts !== false,
+          includeAttachments: options.includeAttachments !== false,
+          existingTransactions: existing,
+        }),
+      });
+
+      const { ok, data, error } = await safeParseJsonResponse<GmailSyncResponse & { error?: string }>(
+        res,
+        GMAIL_ERROR_MESSAGES.SYNC_FAILED,
+      );
+
+      if (!ok || !data || !data.meta || !Array.isArray(data.transactions)) {
+        throw new Error(error || GMAIL_ERROR_MESSAGES.SYNC_FAILED);
       }
-    },
-    [userId],
-  );
 
-  const syncGmail = useCallback(
-    async (
-      options: GmailSyncOptions & { existingTransactions?: DuplicateCheckable[] },
-      onSuccess?: (transactions: ParsedStatementTransaction[], meta: GmailSyncResponse["meta"]) => void,
-      silent = false,
-    ) => {
-      setSyncing(true);
-      setSyncSummary(null);
+      const locked = data.meta.lockedAttachments ?? [];
+      if (locked.length > 0) {
+        mergeLockedQueue(userId, locked);
+      }
 
-      try {
-        const existing = options.existingTransactions
-          ? toDuplicateCheckPayload(options.existingTransactions)
-          : [];
+      const credBills = data.credBills ?? [];
+      let credUpserted = 0;
+      if (credBills.length > 0) {
+        const applied = await applyCredBills(userId, credBills, existingBills);
+        credUpserted = applied.upserted;
+      }
 
-        const res = await authedFetch("/api/gmail/sync", {
-          method: "POST",
-          body: JSON.stringify({
-            userId,
-            daysBack: options.daysBack ?? GMAIL_DEFAULTS.DAYS_BACK,
-            startDate: options.startDate?.trim() || undefined,
-            endDate: options.endDate?.trim() || undefined,
-            pdfPassword: options.pdfPassword?.trim() || undefined,
-            includeAlerts: options.includeAlerts !== false,
-            includeAttachments: options.includeAttachments !== false,
-            existingTransactions: existing,
-          }),
-        });
+      setSyncSummary({
+        ...data.meta,
+        lockedAttachments: locked,
+        credBillsFound: credUpserted || data.meta.credBillsFound,
+      });
+      fetchStatus();
 
-        const { ok, data, error } = await safeParseJsonResponse<GmailSyncResponse & { error?: string }>(
-          res,
-          GMAIL_ERROR_MESSAGES.SYNC_FAILED,
-        );
-
-        if (!ok || !data || !data.meta || !Array.isArray(data.transactions)) {
-          throw new Error(error || GMAIL_ERROR_MESSAGES.SYNC_FAILED);
-        }
-
-        const locked = data.meta.lockedAttachments ?? [];
-        if (locked.length > 0) {
-          mergeLockedQueue(userId, locked);
-        }
-
-        const credBills = data.credBills ?? [];
-        let credUpserted = 0;
-        if (credBills.length > 0) {
-          const applied = await applyCredBills(userId, credBills, existingBills);
-          credUpserted = applied.upserted;
-        }
-
-        setSyncSummary({
-          ...data.meta,
-          lockedAttachments: locked,
-          credBillsFound: credUpserted || data.meta.credBillsFound,
-        });
-        fetchStatus();
-
-        if (data.transactions.length > 0) {
-          onSuccess?.(data.transactions, { ...data.meta, lockedAttachments: locked });
-          if (!silent) {
-            showSuccess(GMAIL_UI_TEXT.SYNC_FOUND_STAGED.replace("{count}", String(data.transactions.length)));
-          }
-        } else if (data.meta.duplicatesCount > 0) {
-          if (!silent) {
-            showInfo(GMAIL_UI_TEXT.SYNC_ALL_DUPLICATES.replace("{count}", String(data.meta.duplicatesCount)));
-          }
-        } else if (!silent && locked.length === 0 && credUpserted === 0) {
-          showInfo(GMAIL_UI_TEXT.SYNC_NONE_FOUND);
-        }
-
-        if (!silent && credUpserted > 0) {
-          showSuccess(credBillsToastMessage(credUpserted));
-        }
-
-        if (!silent && locked.length > 0) {
-          showWarning(GMAIL_UI_TEXT.SYNC_LOCKED_NEED_PASSWORD.replace("{count}", String(locked.length)));
-          if (data.transactions.length === 0) {
-            onSuccess?.([], { ...data.meta, lockedAttachments: locked });
-          }
-        }
-      } catch (err) {
+      if (data.transactions.length > 0) {
+        onSuccess?.(data.transactions, { ...data.meta, lockedAttachments: locked });
         if (!silent) {
-          showError(err instanceof Error ? err.message : GMAIL_ERROR_MESSAGES.SYNC_FAILED);
+          showSuccess(GMAIL_UI_TEXT.SYNC_FOUND_STAGED.replace("{count}", String(data.transactions.length)));
         }
-      } finally {
-        setSyncing(false);
+      } else if (data.meta.duplicatesCount > 0) {
+        if (!silent) {
+          showInfo(GMAIL_UI_TEXT.SYNC_ALL_DUPLICATES.replace("{count}", String(data.meta.duplicatesCount)));
+        }
+      } else if (!silent && locked.length === 0 && credUpserted === 0) {
+        showInfo(GMAIL_UI_TEXT.SYNC_NONE_FOUND);
       }
-    },
-    [existingBills, fetchStatus, userId],
-  );
 
-  return {
-    status,
-    isConfigured,
-    loading,
-    syncing,
-    disconnecting,
-    syncSummary,
-    setSyncSummary,
-    justConnected,
-    connectGmail,
-    disconnectGmail,
-    updateAutoSync,
-    syncGmail,
-    fetchStatus,
-  };
+      if (!silent && credUpserted > 0) {
+        showSuccess(credBillsToastMessage(credUpserted));
+      }
+
+      if (!silent && locked.length > 0) {
+        showWarning(GMAIL_UI_TEXT.SYNC_LOCKED_NEED_PASSWORD.replace("{count}", String(locked.length)));
+        if (data.transactions.length === 0) {
+          onSuccess?.([], { ...data.meta, lockedAttachments: locked });
+        }
+      }
+    } catch (err) {
+      if (!silent) {
+        showError(err instanceof Error ? err.message : GMAIL_ERROR_MESSAGES.SYNC_FAILED);
+      }
+    } finally {
+      setSyncing(false);
+    }
+  },
+  [existingBills, fetchStatus, userId],
+);
+
+return {
+  status,
+  isConfigured,
+  loading,
+  syncing,
+  disconnecting,
+  syncSummary,
+  setSyncSummary,
+  justConnected,
+  connectGmail,
+  disconnectGmail,
+  updateAutoSync,
+  syncGmail,
+  fetchStatus,
+};
 }

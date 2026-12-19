@@ -528,7 +528,7 @@ export const UI_TEXT = {
   IMPORT_PARSE_CHOOSE_ANOTHER: "Choose another file",
   IMPORT_PDF_LOCKED_TITLE: "Password-locked PDF",
   IMPORT_PDF_LOCKED_BODY:
-    "This statement is encrypted. Enter the bank password (often DOB or PAN) to unlock and review transactions.",
+    "This statement is encrypted. Leave the password blank to try known combinations, or enter the bank password to unlock and review transactions.",
   IMPORT_PDF_LOCKED_WAITING: "{count} locked statement(s) waiting",
   /** Suffix after numeric count in compact unlock headers (`ImportLockedWaitingCount`). */
   IMPORT_LOCKED_STATEMENTS_WAITING_SUFFIX: "locked statement(s) waiting",
@@ -599,8 +599,8 @@ export const UI_TEXT = {
     "Automate from Gmail or upload a PDF/CSV/Excel statement — review, categorize, then import.",
   IMPORT_TRANSACTIONS_SUBTITLE_MOBILE: "Sync Gmail or upload a statement, then review.",
   IMPORT_SOURCE_TABS_ARIA: "Choose how to bring in transactions",
-  IMPORT_SOURCE_TAB_GMAIL: "Gmail",
-  IMPORT_SOURCE_TAB_UPLOAD: "Upload",
+  IMPORT_SOURCE_TAB_GMAIL: "Gmail sync",
+  IMPORT_SOURCE_TAB_UPLOAD: "Upload statement",
   IMPORT_SAMPLE_CSV_ARIA: "Download sample CSV file",
   HIDE_IMPORT: "Hide Import",
   UPLOAD_CSV_EXCEL: "Upload a PDF or CSV bank statement — AI extracts and categorizes transactions",
@@ -1170,6 +1170,9 @@ export const ERROR_MESSAGES = {
   STATEMENT_ALL_CHUNKS_FAILED: "Could not parse any pages of this statement. Please try again.",
   AI_API_KEY_MISSING:
     "AI parsing is not configured. Set GOOGLE_GENERATIVE_AI_API_KEY (or GEMINI_API_KEY), or OPENAI_API_KEY as fallback, in the server environment.",
+  AI_GATEWAY_KEY_MISSING:
+    "AI category suggestion is not configured. Set AI_GATEWAY_API_KEY on the server.",
+  SUGGEST_CATEGORY_CREATE_FAILED: "Could not save the suggested category. Please try again.",
   AI_PARSE_FAILED: "AI could not parse this statement: {message}",
   AI_PARSE_INVALID_JSON: "AI returned an unexpected response. Please try again.",
   AI_PARSE_EMPTY_RESPONSE: "AI returned an empty response. Please try again.",
@@ -1182,6 +1185,8 @@ export const ERROR_MESSAGES = {
   PARSE_STATEMENT_FAILED: "Failed to parse bank statement. Please try again.",
   SUGGEST_CATEGORY_TITLE_REQUIRED: "A transaction title is required to suggest a category.",
   SUGGEST_CATEGORY_TITLE_TOO_LONG: "Transaction title is too long for category suggestion.",
+  SUGGEST_CATEGORY_BATCH_EMPTY: "At least one transaction is required to suggest categories.",
+  SUGGEST_CATEGORY_BATCH_TOO_LARGE: "Too many transactions in one category suggestion request.",
   API_RATE_LIMITED: "Too many requests. Please wait a moment and try again.",
   AUTH_REQUIRED: "Sign in to continue.",
   ADMIN_SDK_NOT_CONFIGURED:
@@ -1204,15 +1209,34 @@ export const ERROR_MESSAGES = {
  * then falls back to OpenAI (OPENAI_API_KEY). Keys are server-only.
  */
 /**
- * Category suggest-category accuracy-first model chain (see docs/investigations).
- * Distinct from statement-lite primary so categorize can prefer stronger Flash.
+ * Category suggest-category models.
+ * `/api/suggest-category` uses Vercel AI Gateway free-tier language models.
+ * PRIMARY_MODEL / MODEL_FALLBACKS remain the Gemini chain for near-duplicate checks.
  */
 export const CATEGORY_AI = {
+  /** Vercel AI Gateway OpenAI-compatible base URL. */
+  GATEWAY_BASE_URL: "https://ai-gateway.vercel.sh/v1",
+  GATEWAY_CHAT_COMPLETIONS_PATH: "/chat/completions",
+  /** Live $0 free-tier language model with structured JSON output. */
+  GATEWAY_MODEL: "nvidia/nemotron-3.5-lightning-free",
+  GATEWAY_MODEL_FALLBACKS: [
+    "subquadratic/subq-savant-1.4",
+    "reflection/beam-contributor",
+  ] as const,
+  GATEWAY_JSON_OBJECT: "json_object",
   PRIMARY_MODEL: "gemini-3.8-flash",
-  MODEL_FALLBACKS: ["gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-flash-latest"] as const,
-  /** Max parallel unique-title AI suggests during import enrich. */
-  ENRICH_CONCURRENCY: 2,
+  MODEL_FALLBACKS: [
+    "gemini-3.5-flash",
+    "gemini-3.1-flash-lite",
+    "gemini-flash-lite-latest",
+  ] as const,
   MAX_UNIQUE_SUGGESTS: 40,
+  /** Max items accepted in one `/api/suggest-category` batch. */
+  MAX_BATCH_ITEMS: 40,
+  /** Max unresolved titles sent to the model in a single generate call. */
+  BATCH_CHUNK_SIZE: 20,
+  /** Gemini/OpenAI timeout for a category batch (ms). */
+  BATCH_TIMEOUT_MS: 40_000,
   /** Max title length accepted by `/api/suggest-category`. */
   MAX_TITLE_CHARS: 200,
   /** Short-lived identical-request cache TTL on the suggest-category route. */
@@ -1221,23 +1245,46 @@ export const CATEGORY_AI = {
   MAX_EXISTING_CATEGORY_NAMES: 40,
 } as const;
 
+/** Optional SSE mode for long import / unlock / classify requests. JSON remains the default. */
+export const API_STREAM = {
+  ACCEPT: "text/event-stream",
+  HEADER: "x-budgety-stream",
+  HEARTBEAT_MS: 10_000,
+  EVENT_PROGRESS: "progress",
+  EVENT_RESULT: "result",
+  EVENT_ERROR: "error",
+} as const;
+
 /**
  * Per-user in-memory rate limits for expensive / AI-facing API routes.
  * Limits are per server instance (not global across replicas).
  */
 export const API_RATE_LIMIT = {
-  SUGGEST_CATEGORY: { limit: 30, windowMs: 60_000 },
+  /** Batch requests — import enrich is one (or few) calls, not per-row. */
+  SUGGEST_CATEGORY: { limit: 40, windowMs: 60_000 },
   GMAIL_SYNC: { limit: 8, windowMs: 60_000 },
 } as const;
 
+export const ASSISTANT_AI = {
+  /** Stronger reasoning/prose model for interactive finance Q&A. */
+  PRIMARY_MODEL: "gemini-3.8-flash",
+  MODEL_FALLBACKS: [
+    "gemini-3.6-flash",
+    "gemini-3.5-flash",
+    "gemini-3.1-flash-lite",
+  ] as const,
+} as const;
+
 export const STATEMENT_IMPORT = {
-  // gemini-2.5-flash is blocked for many new API keys; use current Flash.
-  /** Prefer models with separate free-tier capacity when primary is quota-exhausted. */
-  GEMINI_MODEL: "gemini-3.1-flash-lite",
+  GEMINI_MODEL: "gemini-3.8-flash",
   /**
    * Tried in order after the primary model on 404/429/503.
    */
-  GEMINI_MODEL_FALLBACKS: ["gemini-flash-latest", "gemini-3.6-flash", "gemini-3.5-flash"] as const,
+  GEMINI_MODEL_FALLBACKS: [
+    "gemini-3.5-flash",
+    "gemini-3.1-flash-lite",
+    "gemini-flash-lite-latest",
+  ] as const,
   OPENAI_MODEL: "gpt-4o-mini",
   MAX_FILE_BYTES: 10 * 1024 * 1024,
   /** Max chars sent to the AI model per chunk (not the whole PDF). */
@@ -1792,6 +1839,91 @@ export type IconSystemTone = keyof typeof ICON_SYSTEM.TONE_CLASS;
 export const IMPORT_MOBILE_SOURCE = {
   GMAIL: "gmail",
   UPLOAD: "upload",
+} as const;
+
+/** Compact wrapping chip row for locked-statement bank/status badges. */
+export const IMPORT_CHIP_WRAP_CLASS = "flex max-w-full list-none flex-wrap items-center gap-1.5 p-0";
+
+/** File-name chip shell — keeps the extension visible beside a truncating stem. */
+export const IMPORT_FILE_CHIP_CLASS =
+  "inline-flex h-7 max-w-full items-center rounded-full px-2.5 text-xs font-medium";
+
+/** Dot between bank name and file name on unlock file chips. */
+export const IMPORT_FILE_CHIP_SEPARATOR = ".";
+
+/** Visible border for the PDF currently selected or being unlocked. */
+export const IMPORT_FILE_CHIP_ACTIVE_CLASS = "ring-2 ring-warning";
+
+/**
+ * Bank/card identity chip colors, keyed by issuer short labels from card identity
+ * and Gmail bank detection (HDFC, IndusInd, SBI Card, …).
+ */
+export const CARD_IDENTITY_BANK_CHIP_CLASS = {
+  HDFC: "!bg-[#004C8F] !text-white",
+  ICICI: "!bg-[#F15A22] !text-white",
+  SBI: "!bg-[#1A4B9C] !text-white",
+  "SBI Card": "!bg-[#1A4B9C] !text-white",
+  Axis: "!bg-[#97144D] !text-white",
+  Kotak: "!bg-[#ED1C24] !text-white",
+  Amex: "!bg-[#006FCF] !text-white",
+  IndusInd: "!bg-[#98272A] !text-white",
+  IDFC: "!bg-[#9D1D27] !text-white",
+  "IDFC FIRST": "!bg-[#9D1D27] !text-white",
+  OneCard: "!bg-[#111827] !text-white",
+  "Yes Bank": "!bg-[#005EB8] !text-white",
+  RBL: "!bg-[#21317D] !text-white",
+  BoB: "!bg-[#F15A22] !text-white",
+  PNB: "!bg-[#A20E37] !text-white",
+  Canara: "!bg-[#00A3E0] !text-white",
+  Federal: "!bg-[#F7A800] !text-[#1F2937]",
+  "AU Bank": "!bg-[#6D2077] !text-white",
+  Bandhan: "!bg-[#0F4C81] !text-white",
+  HSBC: "!bg-[#DB0011] !text-white",
+  StanChart: "!bg-[#0473EA] !text-white",
+  Slice: "!bg-[#7C3AED] !text-white",
+  Uni: "!bg-[#0F766E] !text-white",
+  fallback: "!bg-primary-main !text-white",
+} as const;
+
+/** Vivid bank chip fills — distinct per issuer, used only for import unlock/review chrome. */
+export const IMPORT_BANK_CHIP_CLASS = {
+  hdfc: "!bg-[#004C8F] !text-white ring-1 ring-[#003A6B]",
+  icici: "!bg-[#F15A22] !text-white ring-1 ring-[#C2410C]",
+  sbi: "!bg-[#1A4B9C] !text-white ring-1 ring-[#12356F]",
+  axis: "!bg-[#97144D] !text-white ring-1 ring-[#6F0E38]",
+  kotak: "!bg-[#ED1C24] !text-white ring-1 ring-[#B91C1C]",
+  amex: "!bg-[#006FCF] !text-white ring-1 ring-[#0054A0]",
+  indusind: "!bg-[#98272A] !text-white ring-1 ring-[#6F1C1E]",
+  indus: "!bg-[#98272A] !text-white ring-1 ring-[#6F1C1E]",
+  idfc: "!bg-[#9D1D27] !text-white ring-1 ring-[#7F1D1D]",
+  onecard: "!bg-[#111827] !text-white ring-1 ring-[#030712]",
+  yes: "!bg-[#005EB8] !text-white ring-1 ring-[#004A91]",
+  rbl: "!bg-[#21317D] !text-white ring-1 ring-[#17245C]",
+  bob: "!bg-[#F15A22] !text-white ring-1 ring-[#C2410C]",
+  pnb: "!bg-[#A20E37] !text-white ring-1 ring-[#7F1D1D]",
+  canara: "!bg-[#00A3E0] !text-white ring-1 ring-[#0284C7]",
+  federal: "!bg-[#F7A800] !text-[#1F2937] ring-1 ring-[#D97706]",
+  au: "!bg-[#6D2077] !text-white ring-1 ring-[#581C87]",
+  hsbc: "!bg-[#DB0011] !text-white ring-1 ring-[#B91C1C]",
+  sc: "!bg-[#0473EA] !text-white ring-1 ring-[#1D4ED8]",
+  stanchart: "!bg-[#0473EA] !text-white ring-1 ring-[#1D4ED8]",
+  slice: "!bg-[#7C3AED] !text-white ring-1 ring-[#6D28D9]",
+  uni: "!bg-[#0F766E] !text-white ring-1 ring-[#115E59]",
+  fallback: "!bg-primary-main !text-white ring-1 ring-primary-main",
+} as const;
+
+export const IMPORT_STATUS_CHIP_CLASS = {
+  gmail: "!bg-[#2563EB] !text-white ring-1 ring-[#1D4ED8]",
+  current: "!bg-[#D97706] !text-white ring-1 ring-[#B45309]",
+  waiting: "!bg-[#F59E0B] !text-[#1F2937] ring-1 ring-[#D97706]",
+  locked: "!bg-[#EA580C] !text-white ring-1 ring-[#C2410C]",
+  duplicate: "!bg-[#D97706] !text-white ring-1 ring-[#B45309]",
+  aiDuplicate: "!bg-[#2563EB] !text-white ring-1 ring-[#1D4ED8]",
+  review: "!bg-[#EA580C] !text-white ring-1 ring-[#C2410C]",
+  valid: "!bg-[#059669] !text-white ring-1 ring-[#047857]",
+  card: "!bg-[#0F766E] !text-white ring-1 ring-[#115E59]",
+  period: "!bg-[#4F46E5] !text-white ring-1 ring-[#4338CA]",
+  file: "!bg-[#334155] !text-white ring-1 ring-[#1E293B]",
 } as const;
 
 export type ImportMobileSource = (typeof IMPORT_MOBILE_SOURCE)[keyof typeof IMPORT_MOBILE_SOURCE];

@@ -1,4 +1,4 @@
-import { AI_NEAR_DUPLICATE, STATEMENT_IMPORT } from "@constants";
+import { AI_NEAR_DUPLICATE, CATEGORY_AI } from "@constants";
 
 import { chunkArray } from "@utils/chunkArray";
 
@@ -95,7 +95,8 @@ async function callNearDuplicateModel(
     systemInstruction: AI_NEAR_DUPLICATE.SYSTEM_INSTRUCTION,
     temperature: AI_NEAR_DUPLICATE.TEMPERATURE,
     timeoutMs: AI_NEAR_DUPLICATE.TIMEOUT_MS,
-    model: STATEMENT_IMPORT.GEMINI_MODEL,
+    model: CATEGORY_AI.PRIMARY_MODEL,
+    modelFallbacks: CATEGORY_AI.MODEL_FALLBACKS,
     json: true,
     dedupeKey: `ai-near-dupe:${candidates.length}:${existing.length}:${candidates[0]?.id ?? ""}`,
   });

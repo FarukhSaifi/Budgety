@@ -14,6 +14,8 @@ export interface BankSenderPattern {
   bank: string;
   /** Short chip label for unlock UI (e.g. HDFC, ICICI). */
   shortLabel: string;
+  /** Alternate names that should resolve to `shortLabel` (e.g. Indus → IndusInd). */
+  aliases?: string[];
   /** Exact From addresses (legacy + high-signal). */
   senders: string[];
   /** Gmail `from:domain` tokens — catches alerts@ / statements@ variants. */
@@ -104,6 +106,7 @@ export const INDIAN_BANK_PATTERNS: BankSenderPattern[] = [
   {
     bank: "IndusInd Bank",
     shortLabel: "IndusInd",
+    aliases: ["Indus", "Indus Bank"],
     senders: ["reachus@indusind.com", "alerts@indusind.com", "estatement@indusind.com"],
     domains: ["indusind.com", "indusind.bank.in"],
     alertSubjects: ["debited", "credited", "transaction alert"],

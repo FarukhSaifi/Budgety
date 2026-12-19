@@ -872,6 +872,11 @@ export const firestoreApi = {
   addCategory: async (c: Category) => {
     const firestore = requireDb();
     const payload = toCategoryWrite(c);
+    const existing = await listByUserId(FIRESTORE_COLLECTIONS.CATEGORIES, payload.userId, mapCategoryDoc);
+    const match = existing.find(
+      (row) => row.type === payload.type && row.name.toLowerCase() === payload.name.toLowerCase(),
+    );
+    if (match) return match;
     if (c.id) {
       await setDoc(doc(firestore, FIRESTORE_COLLECTIONS.CATEGORIES, c.id), payload);
       return mapCategoryDoc(c.id, payload);
@@ -883,10 +888,49 @@ export const firestoreApi = {
   addCategoriesBulk: async (items: Array<Omit<Category, "id"> & { id?: string }>) => {
     const firestore = requireDb();
     if (!items.length) return [];
+    const userIds = [...new Set(items.map((item) => item.userId).filter(Boolean))];
+    const existingByUser = new Map<string, Category[]>();
+    for (const userId of userIds) {
+      existingByUser.set(
+        userId,
+        await listByUserId(FIRESTORE_COLLECTIONS.CATEGORIES, userId, mapCategoryDoc),
+      );
+    }
+    const pending: Array<Omit<Category, "id"> & { id?: string }> = [];
+    const reused: Category[] = [];
+    const seenByUser = new Map<string, Map<string, Category>>();
+    for (const [userId, catalog] of existingByUser) {
+      seenByUser.set(
+        userId,
+        new Map(catalog.map((row) => [`${row.type}:${row.name.toLowerCase()}`, row])),
+      );
+    }
+    for (const item of items) {
+      const name = String(item.name ?? "").trim();
+      const key = `${item.type}:${name.toLowerCase()}`;
+      const seen = seenByUser.get(item.userId) ?? new Map<string, Category>();
+      const match = seen.get(key);
+      if (match) {
+        reused.push(match);
+        continue;
+      }
+      pending.push(item);
+      seen.set(key, {
+        id: item.id || "",
+        userId: item.userId,
+        name,
+        type: item.type,
+        color: item.color,
+        isDefault: item.isDefault,
+        createdAt: item.createdAt,
+      });
+      seenByUser.set(item.userId, seen);
+    }
+    if (!pending.length) return reused;
     const chunkSize = FIRESTORE_QUERY.WRITE_BATCH_CHUNK;
-    const results: Category[] = [];
-    for (let offset = 0; offset < items.length; offset += chunkSize) {
-      const chunk = items.slice(offset, offset + chunkSize);
+    const results: Category[] = [...reused];
+    for (let offset = 0; offset < pending.length; offset += chunkSize) {
+      const chunk = pending.slice(offset, offset + chunkSize);
       const batch = writeBatch(firestore);
       for (const item of chunk) {
         const payload = toCategoryWrite({
@@ -902,7 +946,7 @@ export const firestoreApi = {
         results.push(mapCategoryDoc(id, payload));
       }
       await batch.commit();
-      if (offset + chunkSize < items.length && FIRESTORE_QUERY.WRITE_CHUNK_PAUSE_MS > 0) {
+      if (offset + chunkSize < pending.length && FIRESTORE_QUERY.WRITE_CHUNK_PAUSE_MS > 0) {
         await new Promise((r) => setTimeout(r, FIRESTORE_QUERY.WRITE_CHUNK_PAUSE_MS));
       }
     }

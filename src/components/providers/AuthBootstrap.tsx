@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import { ERROR_MESSAGES } from "@constants";
 
@@ -23,7 +23,6 @@ import { clearRecurring, markRecurringLoadFailed, setRecurring } from "@store/sl
 import { clearRules, markRulesLoadFailed, setRules } from "@store/slices/rulesSlice";
 import { clearSplit, markSplitLoadFailed, setSplitExpenses, setSplitParticipants } from "@store/slices/splitSlice";
 import { clearTransactions, markTransactionsLoadFailed, setTransactions } from "@store/slices/transactionsSlice";
-import { fetchUserData } from "@store/thunks/fetchUserData";
 import { migrateLocalCategoriesToFirestore } from "@utils/categoryStorage";
 import { showError } from "@utils/toast";
 
@@ -37,6 +36,7 @@ export default function AuthBootstrap({ children }: { children: React.ReactNode 
   const dispatch = useAppDispatch();
   const user = useAppSelector((s) => s.auth.user);
   const initialized = useAppSelector((s) => s.auth.initialized);
+  const seededCategoriesForUidRef = useRef<string | null>(null);
 
   useUiPeriodSync();
 
@@ -50,6 +50,7 @@ export default function AuthBootstrap({ children }: { children: React.ReactNode 
     if (!initialized) return undefined;
 
     if (!user?.uid) {
+      seededCategoriesForUidRef.current = null;
       dispatch(clearTransactions());
       dispatch(clearBudgets());
       dispatch(clearBills());
@@ -75,22 +76,13 @@ export default function AuthBootstrap({ children }: { children: React.ReactNode 
       markFailed(error.message || ERROR_MESSAGES.LOAD_DATA_FAILED);
     };
 
-    void (async () => {
-      try {
-        await migrateLocalCategoriesToFirestore(uid);
-      } catch {
-        // Legacy localStorage migration is best-effort; seeding still runs below.
-      }
-      try {
-        await dispatch(ensureDefaultCategories(uid)).unwrap();
-      } catch {
-        // Listener may still hydrate; CategoryPicker falls back to defaults if empty.
-      }
-    })();
+    // One-time legacy localStorage migration (no-op unless legacy key exists).
+    void migrateLocalCategoriesToFirestore(uid).catch(() => {
+      // Legacy localStorage migration is best-effort; listener seeding still runs below.
+    });
 
-    // Priority bootstrap (recent txs + budgets first), then secondary collections.
-    void dispatch(fetchUserData(uid));
-
+    // Attach real-time listeners once per session (each delivers its full initial snapshot —
+    // avoids the duplicate 2× getDocs reads previously triggered by fetchUserData).
     const unsubs = [
       firestoreListeners.transactions(
         uid,
@@ -119,7 +111,18 @@ export default function AuthBootstrap({ children }: { children: React.ReactNode 
       ),
       firestoreListeners.categories(
         uid,
-        (items) => dispatch(setCategories(items)),
+        (items) => {
+          dispatch(setCategories(items));
+          if (items.length === 0 && seededCategoriesForUidRef.current !== uid) {
+            seededCategoriesForUidRef.current = uid;
+            void dispatch(ensureDefaultCategories(uid))
+              .unwrap()
+              .catch(() => {
+                // Allow retry on next empty snapshot if seeding failed transiently.
+                seededCategoriesForUidRef.current = null;
+              });
+          }
+        },
         makeOnError((message) => dispatch(markCategoriesLoadFailed(message))),
       ),
       firestoreListeners.rules(
