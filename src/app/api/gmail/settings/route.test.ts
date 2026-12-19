@@ -56,4 +56,16 @@ describe("POST /api/gmail/settings", () => {
       autoSyncIntervalHours: 24,
     });
   });
+
+  it("omits undefined interval when toggling auto-sync only", async () => {
+    const res = await POST(
+      new Request("http://localhost/api/gmail/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer tok" },
+        body: JSON.stringify({ userId: "uid-1", autoSyncEnabled: false }),
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(updateAutoSyncSettings).toHaveBeenCalledWith("uid-1", { autoSyncEnabled: false });
+  });
 });

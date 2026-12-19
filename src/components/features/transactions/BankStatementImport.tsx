@@ -969,23 +969,30 @@ export default function BankStatementImport({ onClose }: BankStatementImportProp
 
       if (parsed.length > 0) {
         shouldScrollToPreviewRef.current = true;
+        const source = {
+          id: `gmail:sync:${Date.now()}`,
+          name: GMAIL_UI_TEXT.SECTION_AUTOMATION,
+        };
+        const baseRows = parsedToStaging(parsed);
         // Same AI/keyword enrichment as Excel import — Gmail alerts often land as Other.
         void enrichStagingCategoriesWithAi(
-          parsedToStaging(parsed),
+          baseRows,
           { income: catalogLists.income, expense: catalogLists.expense },
           rules,
-        ).then(({ rows, discovered }) => {
-          appendStagingRows(
-            attachSourceToRows(rows, {
-              id: `gmail:sync:${Date.now()}`,
-              name: GMAIL_UI_TEXT.SECTION_AUTOMATION,
-            }),
-          );
-          persistDiscoveredCategories(discovered);
-          if (meta.discoveredCategories) {
-            persistDiscoveredCategories(meta.discoveredCategories);
-          }
-        });
+        )
+          .then(({ rows, discovered }) => {
+            appendStagingRows(attachSourceToRows(rows, source));
+            persistDiscoveredCategories(discovered);
+            if (meta.discoveredCategories) {
+              persistDiscoveredCategories(meta.discoveredCategories);
+            }
+          })
+          .catch(() => {
+            appendStagingRows(attachSourceToRows(baseRows, source));
+            if (meta.discoveredCategories) {
+              persistDiscoveredCategories(meta.discoveredCategories);
+            }
+          });
       } else if (meta.discoveredCategories) {
         persistDiscoveredCategories(meta.discoveredCategories);
       }

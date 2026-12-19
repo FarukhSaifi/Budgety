@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 
 import {
@@ -30,7 +30,7 @@ import {
 } from "@components/icons";
 
 import { useEstimatedProgress } from "@hooks/useEstimatedProgress";
-import { useGmailIntegration } from "@hooks/useGmailIntegration";
+import { consumeGmailJustConnected, useGmailIntegration } from "@hooks/useGmailIntegration";
 import { useAppSelector } from "@store/hooks";
 import { showError } from "@utils/toast";
 import { gmailOAuthNotConfiguredHint } from "@utils/userFacingMessage";
@@ -56,6 +56,7 @@ export function GmailSyncPanel({
     syncing,
     syncSummary,
     setSyncSummary,
+    justConnected,
     connectGmail,
     disconnectGmail,
     updateAutoSync,
@@ -64,7 +65,13 @@ export function GmailSyncPanel({
 
   const syncProgress = useEstimatedProgress(syncing, { stages: GMAIL_SYNC_PROGRESS_STAGES });
 
-  const [showOptions, setShowOptions] = useState(false);
+  const [showOptions, setShowOptions] = useState(true);
+
+  useEffect(() => {
+    if (justConnected || consumeGmailJustConnected(userId)) {
+      setShowOptions(true);
+    }
+  }, [justConnected, userId]);
   const [rangeMode, setRangeMode] = useState<"preset" | "custom">("preset");
   const [daysBack, setDaysBack] = useState<number>(GMAIL_DEFAULTS.DAYS_BACK);
   const [startDate, setStartDate] = useState("");
@@ -117,7 +124,7 @@ export function GmailSyncPanel({
       ? DESIGN_SYSTEM_UI.CONNECTED_STATUS
       : DESIGN_SYSTEM_UI.DISCONNECTED_STATUS;
 
-  const hasSyncSurface = status.connected || syncing || Boolean(syncSummary);
+  const hasSyncSurface = status.connected || syncing || Boolean(syncSummary) || checkingStatus;
   if (hideConnectionHeader && !hasSyncSurface) {
     return null;
   }
@@ -201,6 +208,10 @@ export function GmailSyncPanel({
               ) : null}
               <div className="flex w-full flex-wrap items-center gap-2">{syncActionButtons}</div>
             </Stack>
+          ) : checkingStatus ? (
+            <div className="flex min-h-11 w-full items-center justify-center gap-2 text-xs text-on-surface-variant">
+              <Spinner className="h-4 w-4" /> {GMAIL_UI_TEXT.CHECKING}
+            </div>
           ) : null}
         </>
       ) : (

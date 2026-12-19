@@ -17,10 +17,19 @@ export async function POST(request: Request) {
     };
     const { userId } = await requireOwnedUserId(request, body.userId);
 
-    await updateAutoSyncSettings(userId, {
-      autoSyncEnabled: body.autoSyncEnabled,
-      autoSyncIntervalHours: body.autoSyncIntervalHours,
-    });
+    const patch: { autoSyncEnabled?: boolean; autoSyncIntervalHours?: number } = {};
+    if (typeof body.autoSyncEnabled === "boolean") {
+      patch.autoSyncEnabled = body.autoSyncEnabled;
+    }
+    if (
+      typeof body.autoSyncIntervalHours === "number" &&
+      Number.isFinite(body.autoSyncIntervalHours) &&
+      body.autoSyncIntervalHours > 0
+    ) {
+      patch.autoSyncIntervalHours = body.autoSyncIntervalHours;
+    }
+
+    await updateAutoSyncSettings(userId, patch);
 
     return NextResponse.json({ success: true });
   } catch (err) {

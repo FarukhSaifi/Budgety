@@ -72,7 +72,6 @@ export function useGmailAutoSync() {
 
         const status = (await statusRes.json()) as GmailConnectionStatus;
         if (!status.connected || status.autoSyncEnabled === false) {
-          sessionStorage.setItem(sessionKey, String(Date.now()));
           return;
         }
 

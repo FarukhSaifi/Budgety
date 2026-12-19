@@ -38,6 +38,9 @@ export async function resolveGmailAccessToken(
         accessToken: refreshed.access_token,
         expiresIn: refreshed.expires_in,
         email: account.email,
+        autoSyncEnabled: account.autoSyncEnabled,
+        autoSyncIntervalHours: account.autoSyncIntervalHours,
+        lastSyncAt: account.lastSyncAt,
       });
     } catch {
       throw new GmailAuthError(GMAIL_ERROR_MESSAGES.TOKEN_REFRESH_RECONNECT);

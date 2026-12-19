@@ -18,6 +18,27 @@ import { gmailOAuthNotConfiguredUserMessage } from "@utils/userFacingMessage";
 import { authedFetch } from "@/lib/authedApiClient";
 import type { ParsedStatementTransaction } from "@/lib/statement/types";
 
+function notifyGmailStatusChanged(detail: { userId?: string; justConnected?: boolean; connected?: boolean }) {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent(GMAIL_DEFAULTS.STATUS_CHANGED_EVENT, { detail }));
+}
+
+export function consumeGmailJustConnected(userId: string): boolean {
+  if (typeof window === "undefined" || !userId || userId === GMAIL_DEFAULTS.DEFAULT_USER_ID) {
+    return false;
+  }
+  const key = `${GMAIL_DEFAULTS.JUST_CONNECTED_KEY_PREFIX}${userId}`;
+  try {
+    if (sessionStorage.getItem(key) === "1") {
+      sessionStorage.removeItem(key);
+      return true;
+    }
+  } catch {
+    // Ignore storage access errors (private browsing, etc.).
+  }
+  return false;
+}
+
 export function useGmailIntegration(userId: string = GMAIL_DEFAULTS.DEFAULT_USER_ID) {
   const existingBills = useAppSelector((s) => s.bills.items);
   const [status, setStatus] = useState<GmailConnectionStatus>({ connected: false });
@@ -26,6 +47,7 @@ export function useGmailIntegration(userId: string = GMAIL_DEFAULTS.DEFAULT_USER
   const [syncing, setSyncing] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
   const [syncSummary, setSyncSummary] = useState<GmailSyncResponse["meta"] | null>(null);
+  const [justConnected, setJustConnected] = useState(false);
 
   const fetchStatus = useCallback(
     async (signal?: AbortSignal) => {
@@ -64,23 +86,50 @@ export function useGmailIntegration(userId: string = GMAIL_DEFAULTS.DEFAULT_USER
       const gmailConnected = url.searchParams.get("gmail");
       const gmailError = url.searchParams.get("gmail_error");
       const email = url.searchParams.get("email");
+      const hasRealUser = Boolean(userId && userId !== GMAIL_DEFAULTS.DEFAULT_USER_ID);
 
-      if (gmailConnected === "connected") {
+      if (gmailConnected === "connected" && hasRealUser) {
+        try {
+          sessionStorage.removeItem(`${GMAIL_DEFAULTS.SESSION_SYNC_KEY_PREFIX}${userId}`);
+          sessionStorage.setItem(`${GMAIL_DEFAULTS.JUST_CONNECTED_KEY_PREFIX}${userId}`, "1");
+        } catch {
+          // Ignore storage access errors.
+        }
+        setJustConnected(true);
         showSuccess(
           GMAIL_UI_TEXT.CONNECTED_TOAST.replace("{email}", email ? ` (${email})` : ""),
         );
-        void fetchStatus(controller.signal);
         window.history.replaceState({}, document.title, window.location.pathname);
+        notifyGmailStatusChanged({ userId, justConnected: true, connected: true });
       } else if (gmailError) {
         showError(
           GMAIL_UI_TEXT.CONNECTION_FAILED_TOAST.replace("{error}", decodeURIComponent(gmailError)),
         );
         window.history.replaceState({}, document.title, window.location.pathname);
       }
+
+      const onStatusChanged = (event: Event) => {
+        const detail = (event as CustomEvent<{ userId?: string; justConnected?: boolean; connected?: boolean }>)
+          .detail;
+        if (detail?.userId && detail.userId !== userId) return;
+        if (detail?.justConnected) setJustConnected(true);
+        if (detail?.connected === false) {
+          setStatus({ connected: false });
+          setSyncSummary(null);
+          return;
+        }
+        void fetchStatus(controller.signal);
+      };
+
+      window.addEventListener(GMAIL_DEFAULTS.STATUS_CHANGED_EVENT, onStatusChanged);
+      return () => {
+        controller.abort();
+        window.removeEventListener(GMAIL_DEFAULTS.STATUS_CHANGED_EVENT, onStatusChanged);
+      };
     }
 
     return () => controller.abort();
-  }, [fetchStatus]);
+  }, [fetchStatus, userId]);
 
   const connectGmail = useCallback(async () => {
     try {
@@ -119,6 +168,8 @@ export function useGmailIntegration(userId: string = GMAIL_DEFAULTS.DEFAULT_USER
       if (ok) {
         setStatus({ connected: false });
         setSyncSummary(null);
+        setJustConnected(false);
+        notifyGmailStatusChanged({ userId, connected: false });
         showInfo(GMAIL_UI_TEXT.DISCONNECTED_TOAST);
       } else {
         showError(error || GMAIL_ERROR_MESSAGES.DISCONNECT_FAILED);
@@ -151,6 +202,14 @@ export function useGmailIntegration(userId: string = GMAIL_DEFAULTS.DEFAULT_USER
             autoSyncEnabled,
             autoSyncIntervalHours: autoSyncIntervalHours ?? prev.autoSyncIntervalHours,
           }));
+          if (autoSyncEnabled && typeof window !== "undefined") {
+            try {
+              sessionStorage.removeItem(`${GMAIL_DEFAULTS.SESSION_SYNC_KEY_PREFIX}${userId}`);
+            } catch {
+              // Ignore storage access errors.
+            }
+          }
+          notifyGmailStatusChanged({ userId, connected: true });
           showSuccess(
             autoSyncEnabled ? GMAIL_UI_TEXT.AUTO_SYNC_ENABLED_TOAST : GMAIL_UI_TEXT.AUTO_SYNC_DISABLED_TOAST,
           );
@@ -262,6 +321,7 @@ export function useGmailIntegration(userId: string = GMAIL_DEFAULTS.DEFAULT_USER
     disconnecting,
     syncSummary,
     setSyncSummary,
+    justConnected,
     connectGmail,
     disconnectGmail,
     updateAutoSync,

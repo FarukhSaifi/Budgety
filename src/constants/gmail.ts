@@ -94,6 +94,10 @@ export const GMAIL_DEFAULTS = {
   /** Same-tab event so Import Review hydrates when auto-sync stages transactions. */
   REVIEW_QUEUE_CHANGED_EVENT: "budgety:gmail-review-queue-changed",
   SESSION_SYNC_KEY_PREFIX: "gmail_auto_synced_",
+  /** Same-tab event so GmailIntegrationCard & GmailSyncPanel stay in sync. */
+  STATUS_CHANGED_EVENT: "budgety:gmail-status-changed",
+  /** Set briefly after OAuth return so late-mounting panels expand sync options. */
+  JUST_CONNECTED_KEY_PREFIX: "budgety.gmail.justConnected.",
   /** Browser event names used for Import Review queue hydration. */
   WINDOW_FOCUS_EVENT: "focus",
   DOCUMENT_VISIBILITY_EVENT: "visibilitychange",

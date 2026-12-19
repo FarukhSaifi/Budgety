@@ -24,6 +24,8 @@ export interface SurfaceCardProps extends DsMotionProps {
   disableContentPadding?: boolean;
   /** Accessible name when used as a landmark. */
   "aria-label"?: string;
+  /** Element ID labelling this card when used as a landmark. */
+  "aria-labelledby"?: string;
   /** Caption-style header (dashboard charts, KPI tiles). */
   quietTitle?: boolean;
   /** Stretch to fill grid cell height. */
@@ -48,11 +50,13 @@ export function SurfaceCard({
   quietTitle = false,
   fillHeight = false,
   "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledBy,
 }: SurfaceCardProps) {
   return (
     <Card
       elevation={0}
       aria-label={ariaLabel}
+      aria-labelledby={ariaLabelledBy}
       className={cn(
         "!rounded-lg !border !border-solid !border-outline-variant/35 !bg-card/95 !shadow-card backdrop-blur-sm",
         "min-w-0 overflow-hidden",
